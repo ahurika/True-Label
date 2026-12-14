@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["design-system/**/*.css", "src/**/*.tsx", "src/**/*.jsx", "src/**/*.css", "src/**/*.scss", "components/**/*.tsx"]
+globs: "design-system/**/*.css, src/**/*.tsx, src/**/*.jsx, src/**/*.css, src/**/*.scss, components/**/*.tsx"
 description: Enforces Design System v2 rules: 8-point grid, single font family (Inter), Apple and Google standards, and tokens-only enforcement.
 ---
 

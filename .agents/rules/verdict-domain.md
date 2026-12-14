@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["src/domain/verdict/**/*.ts", "src/domain/matching/**/*.ts", "src/domain/normalization/**/*.ts", "src/domain/alerts/**/*.ts", "tests/domain/**/*.ts"]
+globs: "src/domain/**/*.ts, tests/domain/**/*.ts"
 description: Governs deterministic verdict selection, registry matching, and alert rules
 ---
 

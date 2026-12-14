@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["src/ai/**/*.ts", "src/lib/vision/**/*.ts", "src/app/api/extract/**/*.ts", "src/app/api/scan/**/*.ts", "tests/ai/**/*.ts"]
+globs: "src/ai/**/*.ts, src/lib/vision/**/*.ts, src/lib/ocr/**/*.ts, src/app/api/extract/**/*.ts, src/app/api/scans/**/*.ts, tests/ai/**/*.ts"
 description: Governs AI vision extraction, prompt isolation, Zod validation, and injection resistance
 ---
 

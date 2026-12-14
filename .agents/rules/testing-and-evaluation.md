@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["tests/**/*.ts", "tests/**/*.tsx", "eval/**/*.ts", "eval/**/*.json", "vitest.config.ts", "playwright.config.ts"]
+globs: "tests/**/*.ts, tests/**/*.tsx, src/**/__tests__/**/*.ts, src/**/__tests__/**/*.tsx, eval/**/*.ts, eval/**/*.json, vitest.config.ts, playwright.config.ts"
 description: Governs testing layers, golden verdict fixtures, and the fixed 80-image evaluation dataset
 ---
 

@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["src/**/medicine/**/*.ts", "src/**/medicine/**/*.tsx", "src/domain/medicine/**/*.ts", "src/app/**/medicine/**/*.tsx"]
+globs: "src/**/medicine/**/*.ts, src/**/medicine/**/*.tsx, src/domain/medicine/**/*.ts, src/app/**/medicine/**/*.tsx"
 description: Governs the medicine category: strict label-only mode, zero dosing, and pharmacist notices
 ---
 

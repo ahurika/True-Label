@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["src/app/api/**/*.ts", "src/lib/security/**/*.ts", "src/middleware.ts", "src/lib/rate-limit/**/*.ts", "src/lib/privacy/**/*.ts"]
+globs: "src/app/api/**/*.ts, src/lib/security/**/*.ts, src/lib/server/**/*.ts, src/middleware.ts, src/lib/rate-limit/**/*.ts, src/lib/privacy/**/*.ts"
 description: Governs API security, PII minimization, zero image persistence, rate limiting, and retention
 ---
 
