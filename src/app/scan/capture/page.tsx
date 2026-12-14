@@ -17,7 +17,12 @@ export default function ScanCapturePage() {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const handleCaptureComplete = (images: { front: string; back?: string; batch?: string }) => {
+  const handleCaptureComplete = (images: {
+    front: string;
+    back?: string;
+    batch?: string;
+    detectedBarcode?: string;
+  }) => {
     setIsProcessing(true);
     const additionals: string[] = [];
     if (images.back) additionals.push(images.back);
@@ -27,6 +32,7 @@ export default function ScanCapturePage() {
     setPackSession({
       capturedPreviewUrl: images.front,
       additionalImages: additionals,
+      barcodeData: images.detectedBarcode || '',
       hasActiveScan: true,
       isNumberConfirmed: false,
       isIdentityConfirmed: false,
@@ -34,7 +40,7 @@ export default function ScanCapturePage() {
       verdictResult: null,
     });
 
-    // Navigate to reading state
+    // Navigate directly to automatic reading and verification
     router.push('/scan/reading');
   };
 
@@ -42,17 +48,17 @@ export default function ScanCapturePage() {
     <AppShell
       hideNav={true}
       headerProps={{
-        title: 'Capture packaging',
-        backHref: '/scan',
+        title: 'Scan a product',
+        backHref: '/',
       }}
     >
       <Stack gap="default" className="tl-mt-2">
-        <div className="tl-caption tl-text-muted">Packaging Photography · Up to 3 Images</div>
+        <div className="tl-caption tl-text-muted">Quick Scan · Camera &amp; Barcode</div>
 
         <div>
-          <h1 className="tl-title-1">Frame the front of the pack</h1>
+          <h1 className="tl-title-1">Point at the pack</h1>
           <p className="tl-body tl-text-muted tl-mt-1">
-            Capture clear photos of the brand name and NAFDAC registration number. You can also add the back directions and batch area.
+            Capture the NAFDAC number, barcode, serial number, or product label. Verification runs automatically as soon as you snap or upload.
           </p>
         </div>
 

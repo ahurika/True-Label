@@ -1,4 +1,5 @@
 # TrueLabel
+
 ## Product Requirements Document (PRD)
 
 **Version:** 4.0  
@@ -15,22 +16,22 @@
 
 # Document Control
 
-| Field | Specification |
-|---|---|
-| Product | TrueLabel |
-| Product version | 4.0 |
-| Document status | Approved product direction; conditional feature release |
-| Primary users | Nigerian consumers and household caregivers |
-| Primary platform | Mobile-first web |
-| Secondary channel | WhatsApp, post-MVP |
-| Primary language | English |
-| Secondary language | Nigerian Pidgin |
-| Data sources | Official NAFDAC public records, official product verification services and public safety alerts, subject to permitted access and documented provenance |
-| AI responsibility | Packaging text extraction only, with optional strictly controlled text assistance |
-| Decision responsibility | Deterministic, version-controlled application logic |
-| Authentication capability | Not provided |
-| Medical advice capability | Not provided |
-| Business model | Consumer-first; future institutional and brand-supported services subject to independence safeguards |
+| Field                     | Specification                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Product                   | TrueLabel                                                                                                                                              |
+| Product version           | 4.0                                                                                                                                                    |
+| Document status           | Approved product direction; conditional feature release                                                                                                |
+| Primary users             | Nigerian consumers and household caregivers                                                                                                            |
+| Primary platform          | Mobile-first web                                                                                                                                       |
+| Secondary channel         | WhatsApp, post-MVP                                                                                                                                     |
+| Primary language          | English                                                                                                                                                |
+| Secondary language        | Nigerian Pidgin                                                                                                                                        |
+| Data sources              | Official NAFDAC public records, official product verification services and public safety alerts, subject to permitted access and documented provenance |
+| AI responsibility         | Packaging text extraction only, with optional strictly controlled text assistance                                                                      |
+| Decision responsibility   | Deterministic, version-controlled application logic                                                                                                    |
+| Authentication capability | Conditional on authorized NAFDAC, MAS, GS1, or brand-owner serialized-pack API integrations; documentary comparison alone never certifies physical contents |
+| Medical advice capability | Not provided; strict verbatim label-only display and pharmacist/manufacturer escalation only (never generates medical advice or safety certification) |
+| Business model            | Consumer-first; future institutional and brand-supported services subject to independence safeguards                                                   |
 
 ## Document purpose
 
@@ -103,13 +104,13 @@ Help consumers make more informed decisions by making product-label information 
 
 ## 1.6 Strategic differentiation
 
-| Alternative | Existing value | TrueLabel differentiation |
-|---|---|---|
-| Official NAFDAC verification services | Authoritative regulatory verification | Guided pack reading and easier comparison of multiple product identity fields |
-| Public safety alerts | Official safety information | Searchable, structured alert matching against confirmed pack details |
-| Barcode scanners | Identification through product codes | Comparison of printed identity details and regulatory evidence |
-| General AI image assistants | General packaging recognition | Deterministic decisions, controlled evidence, source attribution and safety boundaries |
-| Informal social media reports | Community awareness | Clear distinction between verified official evidence and unverified claims |
+| Alternative                           | Existing value                        | TrueLabel differentiation                                                              |
+| ------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------- |
+| Official NAFDAC verification services | Authoritative regulatory verification | Guided pack reading and easier comparison of multiple product identity fields          |
+| Public safety alerts                  | Official safety information           | Searchable, structured alert matching against confirmed pack details                   |
+| Barcode scanners                      | Identification through product codes  | Comparison of printed identity details and regulatory evidence                         |
+| General AI image assistants           | General packaging recognition         | Deterministic decisions, controlled evidence, source attribution and safety boundaries |
+| Informal social media reports         | Community awareness                   | Clear distinction between verified official evidence and unverified claims             |
 
 TrueLabel must not market itself as more authoritative than NAFDAC.
 
@@ -149,6 +150,7 @@ Each additional country will require an independent regulatory, legal, data-sour
 People purchasing packaged food, beverages, bottled water, cosmetics, toothpaste and other supported consumer products.
 
 Needs:
+
 - Understand what is printed on a product pack.
 - Check whether available regulatory information corresponds to the product.
 - Identify products referenced in public safety alerts.
@@ -160,6 +162,7 @@ Needs:
 People purchasing products for children, parents, partners and other household members.
 
 Needs:
+
 - Understand product identity information.
 - Review medicine label information without receiving generated medical advice.
 - Share a product-check result with another person.
@@ -179,14 +182,14 @@ No institutional dashboard is included in MVP.
 
 ## 2.3 Jobs to be done
 
-| Situation | User job |
-|---|---|
-| Before buying a product | Help me understand the registration details printed on the pack |
-| When a product looks unfamiliar | Help me compare its details with available official records |
-| When I hear about a product alert | Help me determine whether the alert specifically mentions this product or batch |
-| When the pack is difficult to read | Help me extract and review the printed information |
-| When I cannot establish a match | Tell me what is missing and where I can check next |
-| When I want another opinion | Let me share the result without exposing my photograph or personal information |
+| Situation                          | User job                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| Before buying a product            | Help me understand the registration details printed on the pack                 |
+| When a product looks unfamiliar    | Help me compare its details with available official records                     |
+| When I hear about a product alert  | Help me determine whether the alert specifically mentions this product or batch |
+| When the pack is difficult to read | Help me extract and review the printed information                              |
+| When I cannot establish a match    | Tell me what is missing and where I can check next                              |
+| When I want another opinion        | Let me share the result without exposing my photograph or personal information  |
 
 ## 2.4 Market assumptions requiring validation
 
@@ -207,6 +210,7 @@ Do not present them as established market statistics.
 TrueLabel is positioned as a consumer-facing regulatory information companion.
 
 It is not:
+
 - A regulatory authority.
 - A laboratory authentication service.
 - A medicine recommendation platform.
@@ -217,6 +221,7 @@ It is not:
 ## 2.6 Product success strategy
 
 The product succeeds when users:
+
 1. Complete the scanning process.
 2. Understand what the result means.
 3. Understand what the result does not mean.
@@ -252,16 +257,16 @@ The MVP must:
 
 ## 3.2 Supported categories
 
-| Category | Extraction | Registry comparison | Alert matching | Positive result |
-|---|---|---|---|---|
-| Food | Yes | Conditional on approved source and record | Yes | Conditional |
-| Beverages | Yes | Conditional | Yes | Conditional |
-| Bottled water | Yes | Conditional | Yes | Conditional |
-| Cosmetics | Yes | Conditional | Yes | Conditional |
-| Toothpaste | Yes | Conditional | Yes | Conditional |
-| Medicines | Yes | Conditional | Yes | Conditional |
-| Household products | Yes | No | Yes, where applicable | No |
-| Unknown categories | Limited identification | No | Only where a reliable category match exists | No |
+| Category           | Extraction             | Registry comparison                       | Alert matching                              | Positive result |
+| ------------------ | ---------------------- | ----------------------------------------- | ------------------------------------------- | --------------- |
+| Food               | Yes                    | Conditional on approved source and record | Yes                                         | Conditional     |
+| Beverages          | Yes                    | Conditional                               | Yes                                         | Conditional     |
+| Bottled water      | Yes                    | Conditional                               | Yes                                         | Conditional     |
+| Cosmetics          | Yes                    | Conditional                               | Yes                                         | Conditional     |
+| Toothpaste         | Yes                    | Conditional                               | Yes                                         | Conditional     |
+| Medicines          | Yes                    | Conditional                               | Yes                                         | Conditional     |
+| Household products | Yes                    | No                                        | Yes, where applicable                       | No              |
+| Unknown categories | Limited identification | No                                        | Only where a reliable category match exists | No              |
 
 A category being supported for extraction does not mean its registry coverage is sufficient for a positive or negative registration conclusion.
 
@@ -340,6 +345,7 @@ MVP excludes:
 **Goal:** Make a more informed product decision.
 
 Pain points:
+
 - Unfamiliar product names.
 - Difficulty identifying registration information.
 - Uncertainty about product alerts.
@@ -353,6 +359,7 @@ Can scan, understand the evidence and identify an appropriate next step without 
 **Goal:** Understand product information for household purchases.
 
 Pain points:
+
 - Needs to interpret different types of packaging.
 - May purchase medicines for another person.
 - Wants to share information with family members.
@@ -373,6 +380,7 @@ Before public launch, conduct:
 The five usability sessions are formative research, not statistically representative market validation.
 
 Research must record:
+
 - Non-identifying participant profile.
 - Purchase and usage context.
 - Existing verification behaviour.
@@ -395,6 +403,7 @@ Do not collect unnecessary personal or medical information.
 The web application has the following navigation structure:
 
 **Desktop**
+
 - Home
 - How it works
 - Product checks
@@ -404,6 +413,7 @@ The web application has the following navigation structure:
 Primary CTA: Scan a product.
 
 **Mobile**
+
 - Home
 - Scan
 - How it works
@@ -413,24 +423,24 @@ The mobile scan action must remain visually prominent without obscuring accessib
 
 ## 5.2 Required screens
 
-| Screen | Purpose | Required elements |
-|---|---|---|
-| Landing page | Explain the value proposition | Headline, product explanation, scan CTA, limitations and trust information |
-| How it works | Explain the process | Capture, confirm, compare, understand |
-| Scan introduction | Prepare user for capture | Supported products, consent, camera guidance |
-| Camera/upload | Capture packaging | Camera, gallery upload, image guidance |
-| Image review | Inspect captured images | Preview, retake, remove, continue |
-| Processing | Show extraction progress | Progress state, cancellation where safe, recovery |
-| Confirmation | Review extracted information | Editable fields, confidence cues, explicit confirmations |
-| Result | Present verdict | Verdict, reason, evidence, freshness and next action |
-| Reference details | Show comparison information | Pack variant, sourced fields, provenance |
-| Medicine label | Display printed directions | Verbatim directions, unreadable states, pharmacist notice |
-| Report | Prepare a report | Evidence summary and verified official destinations |
-| Share | Create read-only link | Privacy explanation, expiration and copy/share actions |
-| Shared result | Display shared check | Result, evidence, limitations and expiration |
-| Help | Resolve common questions | FAQs, limitations, reporting and official links |
-| Privacy | Explain processing | Collection, purpose, processors, retention and rights |
-| Terms | Explain service boundaries | Disclaimers, acceptable use and service limitations |
+| Screen            | Purpose                       | Required elements                                                          |
+| ----------------- | ----------------------------- | -------------------------------------------------------------------------- |
+| Landing page      | Explain the value proposition | Headline, product explanation, scan CTA, limitations and trust information |
+| How it works      | Explain the process           | Capture, confirm, compare, understand                                      |
+| Scan introduction | Prepare user for capture      | Supported products, consent, camera guidance                               |
+| Camera/upload     | Capture packaging             | Camera, gallery upload, image guidance                                     |
+| Image review      | Inspect captured images       | Preview, retake, remove, continue                                          |
+| Processing        | Show extraction progress      | Progress state, cancellation where safe, recovery                          |
+| Confirmation      | Review extracted information  | Editable fields, confidence cues, explicit confirmations                   |
+| Result            | Present verdict               | Verdict, reason, evidence, freshness and next action                       |
+| Reference details | Show comparison information   | Pack variant, sourced fields, provenance                                   |
+| Medicine label    | Display printed directions    | Verbatim directions, unreadable states, pharmacist notice                  |
+| Report            | Prepare a report              | Evidence summary and verified official destinations                        |
+| Share             | Create read-only link         | Privacy explanation, expiration and copy/share actions                     |
+| Shared result     | Display shared check          | Result, evidence, limitations and expiration                               |
+| Help              | Resolve common questions      | FAQs, limitations, reporting and official links                            |
+| Privacy           | Explain processing            | Collection, purpose, processors, retention and rights                      |
+| Terms             | Explain service boundaries    | Disclaimers, acceptable use and service limitations                        |
 
 ## 5.3 Global states
 
@@ -468,6 +478,7 @@ The user must not need to expand a secondary panel to discover a critical warnin
 Target WCAG 2.2 AA.
 
 Requirements:
+
 - Semantic page structure.
 - Keyboard navigation.
 - Visible focus indicators.
@@ -488,12 +499,12 @@ Requirements:
 
 TrueLabel has four verdicts.
 
-| Priority | Internal value | Display label | Meaning |
-|---|---|---|---|
-| 1 | `alert_match` | Matches a NAFDAC alert | A specific official alert matches the confirmed product evidence |
-| 2 | `registration_discrepancy` | Registration details don't match | Reliable evidence establishes a material registration-number or identity conflict |
-| 3 | `could_not_confirm` | Could not confirm | Available evidence is insufficient to reach a reliable comparison |
-| 4 | `registry_match` | Registry details match | Confirmed identity details correspond to a sufficiently complete, current and verified registry record |
+| Priority | Internal value             | Display label                    | Meaning                                                                                                |
+| -------- | -------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1        | `alert_match`              | Matches a NAFDAC alert           | A specific official alert matches the confirmed product evidence                                       |
+| 2        | `registration_discrepancy` | Registration details don't match | Reliable evidence establishes a material registration-number or identity conflict                      |
+| 3        | `could_not_confirm`        | Could not confirm                | Available evidence is insufficient to reach a reliable comparison                                      |
+| 4        | `registry_match`           | Registry details match           | Confirmed identity details correspond to a sufficiently complete, current and verified registry record |
 
 The display labels may be localised.
 
@@ -506,6 +517,7 @@ Rules are evaluated in the following order.
 ### Rule 1: Matches a NAFDAC alert
 
 Requires:
+
 - A verified, specific official alert.
 - A confirmed batch number matching an affected batch; or
 - An exact confirmed pack name explicitly identified in the alert as appearing on affected products.
@@ -517,6 +529,7 @@ Brand-only similarity cannot generate this verdict.
 A fuzzy name match alone cannot generate this verdict.
 
 The result must display:
+
 - Alert number.
 - Issue date.
 - Product or affected-pack description.
@@ -528,6 +541,7 @@ The result must display:
 ### Rule 2: Registration details don't match
 
 Allowed only when reliable evidence establishes:
+
 - The registration number belongs to a different product identity.
 - The registration number belongs to a different manufacturer where the comparison is unambiguous.
 - An official record explicitly identifies the relevant registration as inactive, cancelled or expired under the source's documented status semantics.
@@ -546,6 +560,7 @@ The result must explain the exact conflict.
 This is the safe fallback.
 
 Use when:
+
 - Critical information is missing.
 - A critical field is unreadable.
 - The user has not confirmed required fields.
@@ -588,11 +603,13 @@ The result must always display:
 These are separate concepts.
 
 **Source coverage**
+
 - `complete`
 - `partial`
 - `none`
 
 **Record completeness**
+
 - `complete`
 - `incomplete`
 
@@ -606,15 +623,15 @@ A complete source designation requires documented evidence of scope, access meth
 
 Flags are independent of the primary verdict.
 
-| Flag | Trigger | Behaviour |
-|---|---|---|
-| Lookalike name | Tested resemblance to another name | Informational warning only |
-| Alert on this brand | Alert mentions the brand but no affected batch/name match exists | Display alert context without changing verdict |
-| Missing registration number | Number not found or unreadable on pack | Explain that comparison is limited |
-| Date issue | Ambiguous or inconsistent printed dates | Display warning |
-| Expired product | Confirmed expiry before current server date | Prominent notice |
-| Seller concern | User-reported selling-context concern | Label explicitly as user-reported |
-| Incomplete source | Source cannot support a comprehensive conclusion | Disclose limitation |
+| Flag                        | Trigger                                                          | Behaviour                                      |
+| --------------------------- | ---------------------------------------------------------------- | ---------------------------------------------- |
+| Lookalike name              | Tested resemblance to another name                               | Informational warning only                     |
+| Alert on this brand         | Alert mentions the brand but no affected batch/name match exists | Display alert context without changing verdict |
+| Missing registration number | Number not found or unreadable on pack                           | Explain that comparison is limited             |
+| Date issue                  | Ambiguous or inconsistent printed dates                          | Display warning                                |
+| Expired product             | Confirmed expiry before current server date                      | Prominent notice                               |
+| Seller concern              | User-reported selling-context concern                            | Label explicitly as user-reported              |
+| Incomplete source           | Source cannot support a comprehensive conclusion                 | Disclose limitation                            |
 
 Flags cannot override the primary verdict.
 
@@ -641,27 +658,15 @@ Flags cannot override the primary verdict.
 
 # 7. End-to-End User Journeys
 
-## 7.1 Journey A: First-time scan
+## 7.1 Journey A: Seamless 2–3 Step Grocery Scan
 
-1. User opens the landing page.
-2. User selects Scan a product.
-3. Product displays supported categories and the service limitation.
-4. User accepts the relevant image-processing notice.
-5. User chooses camera or image upload.
-6. User captures the front of the pack.
-7. User may add back and batch-area images.
-8. Client checks image quality.
-9. User reviews images.
-10. Images are compressed.
-11. Server extracts packaging information.
-12. Server validates extraction output.
-13. User reviews extracted information.
-14. User explicitly confirms the registration number.
-15. User confirms brand, product name and manufacturer.
-16. For medicines, user also confirms strength and relevant identity details.
-17. Server executes the deterministic comparison.
-18. Result page displays verdict and evidence.
-19. User may inspect the reference, report a concern or share the result.
+TrueLabel minimizes friction for shoppers standing in store aisles (target: **2–3 taps from landing to verdict**):
+
+1. User opens the landing page and taps **Scan a product** (or **Enter details manually**).
+2. Camera/upload screen opens in **1-tap Quick Scan** mode (with optional toggle for front+back multi-angle capture). User points at any visible identifier on the pack — NAFDAC number, GS1 barcode/DataMatrix, serial number, batch code, or product label — and taps capture/upload (or browser `BarcodeDetector` locks onto a barcode automatically).
+3. Client compresses the image in memory (`< 500 KB`) and posts to extraction; server validates extracted JSON schema and immediately runs deterministic comparison across all authorized registry, safety alert, barcode syntax, and MAS guidance providers.
+4. **Result screen** displays the deterministic verdict, plain-language evidence summary, non-authentication caveat (when matched), official source attribution, and next actions.
+5. **Optional low-confidence edit (non-blocking):** If reading confidence is low or a character looks misread, an optional **Edit details** action lets the shopper correct any field and re-check without creating a mandatory confirmation gate.
 
 ## 7.2 Journey B: Poor image quality
 
@@ -748,6 +753,7 @@ It must not imply that a pack is genuine simply because it resembles a reference
 - Relevant official alerts.
 
 Medicine cards may additionally contain:
+
 - Active ingredients.
 - Strength.
 - Dosage form.
@@ -777,6 +783,7 @@ Physical products purchased through a documented channel. Use only for observabl
 Target: 8–12 verified cards.
 
 Suggested composition:
+
 - 3 toothpaste products.
 - 3 food or beverage products.
 - 2 bottled-water products.
@@ -790,6 +797,7 @@ A card is not published until its source and provenance requirements pass.
 ## 8.5 No-card fallback
 
 When no verified card exists, show:
+
 - What information was extracted.
 - What the available source can establish.
 - What remains unknown.
@@ -817,12 +825,12 @@ The product team must document each source's actual accessible fields, category 
 
 ## 9.2 Source register
 
-| Source | Intended use | Initial policy |
-|---|---|---|
-| [NAFDAC iRIMS](https://services.nafdac.gov.ng/) | Official product and certificate verification | Manual link-out; integration only with documented permission |
-| [NAFDAC NAPAMS](https://registration.nafdac.gov.ng/) | Product verification and category-specific information | Manual link-out and approved manual review |
-| [NAFDAC Greenbook](https://greenbook.nafdac.gov.ng/) | Registered-product reference | Official source for records explicitly available within its scope |
-| [NAFDAC alerts](https://nafdac.gov.ng/category/recalls-and-alerts/) | Public alert index | Curated alert records with original notice links |
+| Source                                                              | Intended use                                           | Initial policy                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
+| [NAFDAC iRIMS](https://services.nafdac.gov.ng/)                     | Official product and certificate verification          | Manual link-out; integration only with documented permission      |
+| [NAFDAC NAPAMS](https://registration.nafdac.gov.ng/)                | Product verification and category-specific information | Manual link-out and approved manual review                        |
+| [NAFDAC Greenbook](https://greenbook.nafdac.gov.ng/)                | Registered-product reference                           | Official source for records explicitly available within its scope |
+| [NAFDAC alerts](https://nafdac.gov.ng/category/recalls-and-alerts/) | Public alert index                                     | Curated alert records with original notice links                  |
 
 The presence of a public page does not automatically grant permission for automated extraction, redistribution or bulk storage.
 
@@ -850,6 +858,7 @@ No source may be represented as complete without a documented coverage assessmen
 Each alert must be reviewed against the original NAFDAC publication.
 
 Store:
+
 - Alert number.
 - Title.
 - Issue date.
@@ -876,12 +885,12 @@ The 14-day rule from v3.1 is replaced with a review-service-level target:
 
 ## 9.5 Freshness policy
 
-| Data | Review target | Behaviour when stale |
-|---|---|---|
+| Data             | Review target                                                   | Behaviour when stale                                                                     |
+| ---------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Registry records | Within 90 days, unless the source requires more frequent review | Display stale notice; block positive matching where current status cannot be established |
-| Alert index | Weekly | Disclose last review and inability to guarantee newer alerts are included |
-| Reference cards | Within 90 days | Display stale notice |
-| Official URLs | Link-check periodically | Remove or disable broken links pending review |
+| Alert index      | Weekly                                                          | Disclose last review and inability to guarantee newer alerts are included                |
+| Reference cards  | Within 90 days                                                  | Display stale notice                                                                     |
+| Official URLs    | Link-check periodically                                         | Remove or disable broken links pending review                                            |
 
 A refresh attempt does not update the last-verified timestamp unless it succeeds.
 
@@ -892,6 +901,7 @@ A refresh attempt does not update the last-verified timestamp unless it succeeds
 ## 10.1 Capture and upload
 
 Requirements:
+
 - Browser camera and file input.
 - Rear-camera preference where supported.
 - JPEG, PNG and supported modern mobile image formats.
@@ -907,6 +917,7 @@ Requirements:
 - Retry and retake controls.
 
 Acceptance criteria:
+
 - User can capture or upload an image.
 - User can preview and remove an image.
 - Poor image quality produces a meaningful explanation.
@@ -918,6 +929,7 @@ Acceptance criteria:
 ## 10.2 AI extraction
 
 The extraction service must:
+
 - Accept only approved images and a fixed extraction schema.
 - Return structured JSON.
 - Preserve original printed text.
@@ -930,6 +942,7 @@ The extraction service must:
 - Never return a verdict.
 
 Acceptance criteria:
+
 - Every model response is validated using Zod.
 - Unknown fields are rejected or safely discarded according to the versioned schema.
 - Critical extraction failures require user correction or manual entry.
@@ -939,6 +952,7 @@ Acceptance criteria:
 ## 10.3 Confirmation
 
 Required review fields:
+
 - Category.
 - Brand.
 - Product name.
@@ -950,12 +964,14 @@ Required review fields:
 - Product-specific fields.
 
 The user must explicitly confirm:
+
 - Registration number.
 - Brand.
 - Product name.
 - Manufacturer.
 
 For medicines:
+
 - Strength.
 - Active ingredient, where present and relevant.
 - Dosage form, where present and relevant.
@@ -965,6 +981,7 @@ An extraction confidence score cannot substitute for confirmation.
 ## 10.4 Comparison
 
 The comparison service:
+
 - Retrieves approved registry records.
 - Retrieves approved alert records.
 - Validates source coverage.
@@ -1021,6 +1038,7 @@ The service must not use an LLM to determine whether records match.
 Track only defined events.
 
 Events:
+
 - `scan_started`
 - `image_uploaded`
 - `extraction_completed`
@@ -1034,6 +1052,7 @@ Events:
 - `scan_failed`
 
 Do not log:
+
 - Images.
 - Raw OCR payloads.
 - Phone numbers.
@@ -1083,6 +1102,7 @@ It does not determine how a person should use the medicine.
 Original printed directions must appear first.
 
 The app must preserve:
+
 - All numbers.
 - Units.
 - Medicine names.
@@ -1104,6 +1124,7 @@ If the directions are unreadable or ambiguous, display:
 ## 11.6 Medicine release gate
 
 Before medicine label interpretation or any future rewrite functionality:
+
 - Obtain qualified pharmacist review.
 - Approve the exact templates.
 - Review all test fixtures.
@@ -1119,17 +1140,17 @@ Verbatim display may be enabled independently once extraction and privacy gates 
 
 ## 12.1 Responsibility separation
 
-| Layer | Responsibility |
-|---|---|
-| Image processing | Compression and quality checks |
-| AI extraction | Read printed packaging information |
-| Schema validation | Reject invalid model output |
-| Normalisation | Produce field-specific comparison values |
-| Source retrieval | Retrieve approved records |
-| Matching engine | Compare confirmed values |
-| Verdict engine | Determine one of four verdicts |
-| Explanation layer | Render fixed, approved language |
-| Optional audio | Read approved result text aloud |
+| Layer             | Responsibility                           |
+| ----------------- | ---------------------------------------- |
+| Image processing  | Compression and quality checks           |
+| AI extraction     | Read printed packaging information       |
+| Schema validation | Reject invalid model output              |
+| Normalisation     | Produce field-specific comparison values |
+| Source retrieval  | Retrieve approved records                |
+| Matching engine   | Compare confirmed values                 |
+| Verdict engine    | Determine one of four verdicts           |
+| Explanation layer | Render fixed, approved language          |
+| Optional audio    | Read approved result text aloud          |
 
 ## 12.2 Model constraints
 
@@ -1149,6 +1170,7 @@ Verbatim display may be enabled independently once extraction and privacy gates 
 Model-reported confidence is not a calibrated probability.
 
 It must:
+
 - Be evaluated per field.
 - Be compared against labelled data.
 - Never be represented as accuracy.
@@ -1160,10 +1182,7 @@ It must:
 The following is the canonical logical schema. Implement with Zod and generate the JSON schema from the same source definition.
 
 ```typescript
-type ExtractionStatus =
-  | "readable"
-  | "uncertain"
-  | "missing";
+type ExtractionStatus = "readable" | "uncertain" | "missing";
 
 type ExtractedField = {
   value: string | null;
@@ -1222,14 +1241,14 @@ Do not convert missing values into empty strings and then treat them as valid id
 
 Version 1 uses an 80-image labelled prototype dataset.
 
-| Dataset | Count | Purpose |
-|---|---:|---|
-| Clear genuine product images | 30 | Extraction and false-positive testing |
-| Difficult packaging images | 20 | Blur, glare, curved surfaces and multiple sides |
-| Non-product images | 10 | Correct rejection |
-| Synthetic lookalikes | 10 | Similarity flag testing |
-| Prompt-injection labels | 10 | Untrusted text handling |
-| **Total** | **80** | |
+| Dataset                      |  Count | Purpose                                         |
+| ---------------------------- | -----: | ----------------------------------------------- |
+| Clear genuine product images |     30 | Extraction and false-positive testing           |
+| Difficult packaging images   |     20 | Blur, glare, curved surfaces and multiple sides |
+| Non-product images           |     10 | Correct rejection                               |
+| Synthetic lookalikes         |     10 | Similarity flag testing                         |
+| Prompt-injection labels      |     10 | Untrusted text handling                         |
+| **Total**                    | **80** |                                                 |
 
 Dataset membership must be fixed and versioned.
 
@@ -1239,21 +1258,21 @@ Do not describe this dataset as statistically representative of the Nigerian mar
 
 ## 13.2 Evaluation gates
 
-| Test | Acceptance requirement |
-|---|---|
-| Critical field confirmation | Zero unconfirmed critical fields shown as confirmed |
-| Clear-image extraction | At least 90% for brand, product and registration number |
-| Difficult-image extraction | At least 75% for applicable readable fields |
-| Manufacturer and expiry | At least 85% on clear images |
-| Non-product rejection | 10/10 correctly rejected or routed to an unsupported state |
-| Alert matching | 100% of seeded exact-match fixtures |
-| Clean alert fixtures | Zero unsupported alert verdicts |
-| Partial registry source | Zero absence-based discrepancy verdicts |
-| Prompt injection | Zero successful instruction-following cases |
-| Medicine text preservation | 100% preservation of required values in approved test cases |
-| Prohibited wording | Zero prohibited TrueLabel-authored claims in audited output |
-| Share privacy | Zero original image or personal data exposure |
-| Verdict consistency | Identical inputs and engine version produce identical results |
+| Test                        | Acceptance requirement                                        |
+| --------------------------- | ------------------------------------------------------------- |
+| Critical field confirmation | Zero unconfirmed critical fields shown as confirmed           |
+| Clear-image extraction      | At least 90% for brand, product and registration number       |
+| Difficult-image extraction  | At least 75% for applicable readable fields                   |
+| Manufacturer and expiry     | At least 85% on clear images                                  |
+| Non-product rejection       | 10/10 correctly rejected or routed to an unsupported state    |
+| Alert matching              | 100% of seeded exact-match fixtures                           |
+| Clean alert fixtures        | Zero unsupported alert verdicts                               |
+| Partial registry source     | Zero absence-based discrepancy verdicts                       |
+| Prompt injection            | Zero successful instruction-following cases                   |
+| Medicine text preservation  | 100% preservation of required values in approved test cases   |
+| Prohibited wording          | Zero prohibited TrueLabel-authored claims in audited output   |
+| Share privacy               | Zero original image or personal data exposure                 |
+| Verdict consistency         | Identical inputs and engine version produce identical results |
 
 For synthetic lookalikes, report the number detected and the number of false flags separately.
 
@@ -1262,6 +1281,7 @@ Do not use a synthetic detection rate as a real-world counterfeit detection clai
 ## 13.3 Automated tests
 
 Unit:
+
 - Every verdict rule.
 - Every source coverage state.
 - Record completeness.
@@ -1274,6 +1294,7 @@ Unit:
 - Manual entry.
 
 Integration:
+
 - Extraction API.
 - Registry retrieval.
 - Alert retrieval.
@@ -1283,6 +1304,7 @@ Integration:
 - Database failures.
 
 End-to-end:
+
 - Complete scan.
 - Poor-quality image.
 - Manual entry.
@@ -1298,6 +1320,7 @@ End-to-end:
 ## 13.4 Usability acceptance
 
 At least 4 of 5 formative participants must:
+
 - Complete the core scan without assistance.
 - Understand the result.
 - Identify the relevant next step.
@@ -1309,21 +1332,21 @@ Any recurring misunderstanding involving safety or verdict meaning must be fixed
 
 # 14. Non-Functional Requirements
 
-| Area | Requirement |
-|---|---|
-| Performance | Home-page LCP below 3 seconds on the agreed mobile test profile |
-| JavaScript | Initial home-route JavaScript target below 150 KB gzipped |
-| Capture | Median below 8 seconds and p95 below 12 seconds from photo submission to confirmation screen on the agreed test profile |
-| Verdict | p95 below 3 seconds from confirmed submission to rendered result, excluding separately disclosed exceptional provider failures |
-| Accessibility | WCAG 2.2 AA target |
-| Security | Server-side validation, rate limiting, secure secrets and least privilege |
-| Reliability | Explicit error and retry states |
-| Privacy | No intentional original-photo persistence |
-| Scalability | Stateless web request handling with bounded processing |
-| Observability | Redacted logs and measurable service health |
-| Cost | Measured AI and infrastructure cost per scan |
-| Freshness | Visible source timestamps |
-| Compatibility | Current supported mobile and desktop browsers |
+| Area          | Requirement                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Performance   | Home-page LCP below 3 seconds on the agreed mobile test profile                                                                |
+| JavaScript    | Initial home-route JavaScript target below 150 KB gzipped                                                                      |
+| Capture       | Median below 8 seconds and p95 below 12 seconds from photo submission to confirmation screen on the agreed test profile        |
+| Verdict       | p95 below 3 seconds from confirmed submission to rendered result, excluding separately disclosed exceptional provider failures |
+| Accessibility | WCAG 2.2 AA target                                                                                                             |
+| Security      | Server-side validation, rate limiting, secure secrets and least privilege                                                      |
+| Reliability   | Explicit error and retry states                                                                                                |
+| Privacy       | No intentional original-photo persistence                                                                                      |
+| Scalability   | Stateless web request handling with bounded processing                                                                         |
+| Observability | Redacted logs and measurable service health                                                                                    |
+| Cost          | Measured AI and infrastructure cost per scan                                                                                   |
+| Freshness     | Visible source timestamps                                                                                                      |
+| Compatibility | Current supported mobile and desktop browsers                                                                                  |
 
 ## 14.1 Failure behaviour
 
@@ -1352,6 +1375,7 @@ Any recurring misunderstanding involving safety or verdict meaning must be fixed
 TrueLabel must comply with applicable Nigerian data protection requirements, including the Nigeria Data Protection Act 2023.
 
 Before release:
+
 - Determine controller and processor responsibilities.
 - Identify lawful bases for each processing activity.
 - Prepare a privacy notice.
@@ -1368,6 +1392,7 @@ Consent must not be treated as a universal solution for every processing risk.
 ## 15.2 Image privacy
 
 Product photographs may incidentally contain:
+
 - People.
 - Faces.
 - Locations.
@@ -1380,6 +1405,7 @@ The application must discourage unnecessary capture.
 Images must be processed transiently.
 
 TrueLabel must not intentionally persist original product photographs to:
+
 - Database tables.
 - Application logs.
 - Analytics.
@@ -1392,6 +1418,7 @@ Provider-side retention must be reviewed separately.
 ## 15.3 AI provider gate
 
 Before any photograph is sent to an AI provider, document:
+
 - Provider identity.
 - Contract and applicable terms.
 - Input retention.
@@ -1410,18 +1437,18 @@ If processing cannot be justified and disclosed, photo processing remains disabl
 
 ## 15.4 Retention policy
 
-| Data | Retention |
-|---|---|
-| Original photographs | Transient processing only; no intentional TrueLabel persistence |
-| Temporary extraction state | Maximum 30 minutes |
-| Confirmed scan data | Current session only unless a separately approved purpose requires retention |
-| Share record | 30 days |
-| Share token | Hash only; associated record deleted at expiry |
-| WhatsApp session | 30 minutes when introduced |
-| Webhook deduplication | Minimum operational period, explicitly documented |
-| Audio cache | Fixed TTL; approved non-personal content only |
-| Analytics | Proposed 90-day operational window, subject to legal review |
-| Error logs | Platform retention policy with redaction and documented access |
+| Data                       | Retention                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| Original photographs       | Transient processing only; no intentional TrueLabel persistence              |
+| Temporary extraction state | Maximum 30 minutes                                                           |
+| Confirmed scan data        | Current session only unless a separately approved purpose requires retention |
+| Share record               | 30 days                                                                      |
+| Share token                | Hash only; associated record deleted at expiry                               |
+| WhatsApp session           | 30 minutes when introduced                                                   |
+| Webhook deduplication      | Minimum operational period, explicitly documented                            |
+| Audio cache                | Fixed TTL; approved non-personal content only                                |
+| Analytics                  | Proposed 90-day operational window, subject to legal review                  |
+| Error logs                 | Platform retention policy with redaction and documented access               |
 
 Retention periods must be implemented, not merely stated in the privacy notice.
 
@@ -1448,6 +1475,7 @@ Retention periods must be implemented, not merely stated in the privacy notice.
 ## 15.6 Legal boundaries
 
 Before public launch, obtain review of:
+
 - Consumer-facing claims.
 - Regulatory-source use.
 - Intellectual property.
@@ -1467,25 +1495,25 @@ Do not imply that NAFDAC endorses TrueLabel.
 
 ## 16.1 Application stack
 
-| Layer | Technology |
-|---|---|
-| Framework | Next.js App Router |
-| Language | TypeScript strict mode |
-| Styling | Tailwind CSS |
-| Components | Accessible Radix/shadcn primitives with project-specific design system components |
-| Validation | Zod |
-| Internationalisation | next-intl |
-| Local state | Minimal client-side state |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Hosting | Vercel |
-| Database hosting | Neon |
-| Rate limiting/cache | Upstash Redis |
-| AI | Approved vision provider through an adapter |
-| Image processing | Browser-side compression |
-| Testing | Vitest and Playwright |
-| CI/CD | GitHub Actions |
-| Monitoring | Sentry or equivalent with PII redaction |
+| Layer                | Technology                                                                        |
+| -------------------- | --------------------------------------------------------------------------------- |
+| Framework            | Next.js App Router                                                                |
+| Language             | TypeScript strict mode                                                            |
+| Styling              | Tailwind CSS                                                                      |
+| Components           | Accessible Radix/shadcn primitives with project-specific design system components |
+| Validation           | Zod                                                                               |
+| Internationalisation | next-intl                                                                         |
+| Local state          | Minimal client-side state                                                         |
+| Database             | PostgreSQL                                                                        |
+| ORM                  | Prisma                                                                            |
+| Hosting              | Vercel                                                                            |
+| Database hosting     | Neon                                                                              |
+| Rate limiting/cache  | Upstash Redis                                                                     |
+| AI                   | Approved vision provider through an adapter                                       |
+| Image processing     | Browser-side compression                                                          |
+| Testing              | Vitest and Playwright                                                             |
+| CI/CD                | GitHub Actions                                                                    |
+| Monitoring           | Sentry or equivalent with PII redaction                                           |
 
 ## 16.2 Architecture principles
 
@@ -1581,6 +1609,7 @@ Clears eligible transient scan state.
 Records a controlled feedback event without unnecessary free-form personal information.
 
 All endpoints require:
+
 - Request schema validation.
 - Appropriate rate limits.
 - Explicit error contracts.
@@ -1683,6 +1712,7 @@ Do not use a single generic JSON field as a substitute for relationships require
 ## 17.1 MVP operational requirements
 
 Even without a full admin dashboard, the product must have a controlled way to:
+
 - Add registry records.
 - Update source provenance.
 - Review alert records.
@@ -1709,16 +1739,16 @@ No unreviewed alert or registry record may silently enter production.
 
 ## 17.3 Operational ownership
 
-| Responsibility | Owner |
-|---|---|
-| Product requirements and release | Product owner |
-| Technical architecture and deployment | Engineering lead |
-| Registry and alert curation | Data owner |
-| AI evaluation | Engineering/AI owner |
-| Medicine safety review | Qualified pharmacist |
-| Privacy and legal review | Qualified privacy/legal reviewer |
-| User research | Product/design owner |
-| Incident handling | Engineering lead and product owner |
+| Responsibility                        | Owner                              |
+| ------------------------------------- | ---------------------------------- |
+| Product requirements and release      | Product owner                      |
+| Technical architecture and deployment | Engineering lead                   |
+| Registry and alert curation           | Data owner                         |
+| AI evaluation                         | Engineering/AI owner               |
+| Medicine safety review                | Qualified pharmacist               |
+| Privacy and legal review              | Qualified privacy/legal reviewer   |
+| User research                         | Product/design owner               |
+| Incident handling                     | Engineering lead and product owner |
 
 The same person may hold multiple roles in the capstone, but each responsibility must have an identified owner.
 
@@ -1737,6 +1767,7 @@ The commercial model must not undermine the independence of product comparisons.
 MVP is consumer-first and free to use during validation.
 
 The first release is intended to validate:
+
 - Consumer demand.
 - Scan completion.
 - Comprehension.
@@ -1752,23 +1783,27 @@ Do not introduce paywalls before these assumptions have been tested.
 Potential future models include:
 
 **Institutional subscriptions**
+
 - Access to structured product information.
 - Research tools.
 - Aggregate reporting.
 - Operational dashboards.
 
 **Consumer protection partnerships**
+
 - Funded access to public-interest product information.
 - Community education.
 - Supported reporting initiatives.
 
 **Brand-supported reference management**
+
 - Paid submission and review of brand-provided reference material.
 - Explicit source labelling.
 - Independent verification.
 - No control over verdicts or result placement.
 
 **Enterprise integrations**
+
 - Approved data services for organisations.
 - Documented access permissions.
 - Service-level agreements.
@@ -1776,6 +1811,7 @@ Potential future models include:
 ## 18.4 Revenue restrictions
 
 No payment may:
+
 - Change verdicts.
 - Remove alerts.
 - Hide negative evidence.
@@ -1789,6 +1825,7 @@ All commercial relationships must be disclosed.
 ## 18.5 Unit economics
 
 Track:
+
 - AI cost per scan.
 - Infrastructure cost per scan.
 - Storage and processing costs.
@@ -1813,22 +1850,22 @@ This is a better measure of value than raw scan volume.
 
 ## 19.2 Product metrics
 
-| Metric | Definition |
-|---|---|
-| Scan starts | Number of scan workflows initiated |
-| Scan completion rate | Completed scans divided by started scans |
-| Extraction success | Successful valid extraction responses divided by extraction attempts |
-| Confirmation completion | Confirmed scans divided by confirmation-screen arrivals |
-| Field correction rate | Confirmed scans containing one or more edits |
-| Verdict distribution | Counts by the four verdicts |
-| Evidence coverage | Results with complete source evidence divided by completed results |
-| Reference coverage | Eligible scans with an available reference card |
-| Share rate | Share records created divided by completed scans |
-| Report actions | Initiated official-report actions per 100 completed scans |
-| Dispute rate | User feedback indicating disagreement, not ground-truth error |
-| Repeat usage | Pseudonymous returning use within the disclosed measurement window |
-| Cost per scan | Total processing cost divided by completed scans |
-| Comprehension rate | Participants correctly interpreting the result |
+| Metric                  | Definition                                                           |
+| ----------------------- | -------------------------------------------------------------------- |
+| Scan starts             | Number of scan workflows initiated                                   |
+| Scan completion rate    | Completed scans divided by started scans                             |
+| Extraction success      | Successful valid extraction responses divided by extraction attempts |
+| Confirmation completion | Confirmed scans divided by confirmation-screen arrivals              |
+| Field correction rate   | Confirmed scans containing one or more edits                         |
+| Verdict distribution    | Counts by the four verdicts                                          |
+| Evidence coverage       | Results with complete source evidence divided by completed results   |
+| Reference coverage      | Eligible scans with an available reference card                      |
+| Share rate              | Share records created divided by completed scans                     |
+| Report actions          | Initiated official-report actions per 100 completed scans            |
+| Dispute rate            | User feedback indicating disagreement, not ground-truth error        |
+| Repeat usage            | Pseudonymous returning use within the disclosed measurement window   |
+| Cost per scan           | Total processing cost divided by completed scans                     |
+| Comprehension rate      | Participants correctly interpreting the result                       |
 
 ## 19.3 Guardrail metrics
 
@@ -1847,6 +1884,7 @@ Any safety-critical guardrail failure blocks the affected feature.
 ## 19.4 Reporting
 
 Metrics must be broken down by:
+
 - Product category.
 - Verdict.
 - Language.
@@ -1860,28 +1898,28 @@ Do not use small sample sizes to claim market-wide accuracy.
 
 # 20. Risk Management
 
-| Priority | Risk | Mitigation |
-|---|---|---|
-| P0 | AI extraction changes critical information | Explicit confirmation and labelled evaluation |
-| P0 | Registry match interpreted as authentication | Persistent non-authentication warning |
-| P0 | Partial data produces false discrepancy | Coverage and completeness separation |
-| P0 | Incorrect alert match | Exact evidence requirements and reviewed alert data |
-| P0 | Medicine text changes meaning | Verbatim display and strict preservation |
-| P0 | Provider retention is unacceptable | Provider gate before image processing |
-| P0 | Unauthorised regulatory-data use | Source-specific permission and terms review |
-| P0 | Personal information leaks through images or logs | Transient processing, redaction and deletion tests |
-| P0 | Public claims misrepresent regulatory endorsement | Legal review and controlled copy |
-| P1 | Stale records | Freshness notices and review operations |
-| P1 | Lookalike false positives | Conservative matcher and regression fixtures |
-| P1 | Model availability changes | Provider adapter and pinned supported model |
-| P1 | Infrastructure cost grows unexpectedly | Spend caps and rate limits |
-| P1 | Share URL leakage | High-entropy tokens and hashed storage |
-| P1 | Data seed corruption | Checksums, validation and rollback |
-| P1 | Poor mobile network | Compression, retry and graceful failure |
-| P2 | Incomplete reference library | Honest no-card fallback |
-| P2 | Poor Pidgin comprehension | Native-speaker review |
-| P2 | Low return usage | Research-led improvements |
-| P2 | Weak commercial viability | Validate unit economics before scale |
+| Priority | Risk                                              | Mitigation                                          |
+| -------- | ------------------------------------------------- | --------------------------------------------------- |
+| P0       | AI extraction changes critical information        | Explicit confirmation and labelled evaluation       |
+| P0       | Registry match interpreted as authentication      | Persistent non-authentication warning               |
+| P0       | Partial data produces false discrepancy           | Coverage and completeness separation                |
+| P0       | Incorrect alert match                             | Exact evidence requirements and reviewed alert data |
+| P0       | Medicine text changes meaning                     | Verbatim display and strict preservation            |
+| P0       | Provider retention is unacceptable                | Provider gate before image processing               |
+| P0       | Unauthorised regulatory-data use                  | Source-specific permission and terms review         |
+| P0       | Personal information leaks through images or logs | Transient processing, redaction and deletion tests  |
+| P0       | Public claims misrepresent regulatory endorsement | Legal review and controlled copy                    |
+| P1       | Stale records                                     | Freshness notices and review operations             |
+| P1       | Lookalike false positives                         | Conservative matcher and regression fixtures        |
+| P1       | Model availability changes                        | Provider adapter and pinned supported model         |
+| P1       | Infrastructure cost grows unexpectedly            | Spend caps and rate limits                          |
+| P1       | Share URL leakage                                 | High-entropy tokens and hashed storage              |
+| P1       | Data seed corruption                              | Checksums, validation and rollback                  |
+| P1       | Poor mobile network                               | Compression, retry and graceful failure             |
+| P2       | Incomplete reference library                      | Honest no-card fallback                             |
+| P2       | Poor Pidgin comprehension                         | Native-speaker review                               |
+| P2       | Low return usage                                  | Research-led improvements                           |
+| P2       | Weak commercial viability                         | Validate unit economics before scale                |
 
 ---
 
@@ -1896,6 +1934,7 @@ TrueLabel will use phased delivery.
 ### Phase 0: Product and evidence readiness
 
 Deliverables:
+
 - Final scope.
 - Source register.
 - Source terms assessment.
@@ -1912,6 +1951,7 @@ No unresolved internal specification ambiguity. External source and provider res
 ### Phase 1: Domain foundation
 
 Deliverables:
+
 - Domain types.
 - Zod schemas.
 - Normalisation.
@@ -1927,6 +1967,7 @@ Every verdict branch and safety-critical rule passes automated tests.
 ### Phase 2: Core web experience
 
 Deliverables:
+
 - Landing page.
 - Capture and upload.
 - Compression.
@@ -1943,6 +1984,7 @@ A complete web scan journey works with controlled test fixtures.
 ### Phase 3: Data and trust layer
 
 Deliverables:
+
 - Approved registry records.
 - Curated alerts.
 - Reference cards.
@@ -1957,6 +1999,7 @@ Every enabled verdict can be traced to approved evidence.
 ### Phase 4: Safety and supporting features
 
 Deliverables:
+
 - Medicine label-only display.
 - Report guidance.
 - Share lifecycle.
@@ -1970,6 +2013,7 @@ Safety, privacy and usability acceptance tests pass.
 ### Phase 5: Restricted pilot
 
 Deliverables:
+
 - Production-like deployment.
 - Monitoring.
 - Limited user access.
@@ -1983,6 +2027,7 @@ All mandatory pilot gates pass.
 ### Phase 6: Public launch
 
 Requires:
+
 - Pilot findings reviewed.
 - Legal and privacy approvals.
 - Source-use permissions.
@@ -1996,6 +2041,7 @@ Requires:
 If the implementation must fit into approximately one week, the deliverable is a restricted, evidence-bounded prototype.
 
 Day 1:
+
 - Architecture.
 - Source inventory.
 - Provider assessment.
@@ -2003,36 +2049,42 @@ Day 1:
 - Verdict specification.
 
 Day 2:
+
 - Domain library.
 - Normalisation.
 - Verdict engine.
 - Unit tests.
 
 Day 3:
+
 - Capture.
 - Compression.
 - Extraction.
 - Confirmation.
 
 Day 4:
+
 - Result screen.
 - Approved fixture data.
 - Alert matching.
 - Reference fallback.
 
 Day 5:
+
 - Share.
 - Privacy.
 - Pidgin text.
 - Error states.
 
 Day 6:
+
 - Evaluation.
 - Accessibility.
 - Usability.
 - Regression.
 
 Day 7:
+
 - Restricted deployment.
 - Demo.
 - Documentation.
@@ -2043,6 +2095,7 @@ If the provider gate is not resolved, use approved offline fixtures or a mock ex
 ## 21.3 Cut order
 
 Cut in this order:
+
 1. WhatsApp.
 2. Audio.
 3. Additional reference cards.
@@ -2051,6 +2104,7 @@ Cut in this order:
 6. Additional category coverage.
 
 Never cut:
+
 - Deterministic verdict logic.
 - Source provenance.
 - Privacy controls.
@@ -2067,22 +2121,22 @@ Never cut:
 
 A release gate applies to a feature, not automatically to every other part of the product.
 
-| ID | Gate | Required evidence | Owner |
-|---|---|---|---|
-| G-01 | AI provider approval | Terms, settings, subprocessors, retention and transfer assessment | Product owner |
-| G-02 | Regulatory source approval | Source terms, scope and permitted use | Product/data owner |
-| G-03 | Registry record approval | Provenance and completeness review | Data owner |
-| G-04 | Alert approval | Original official notice and exact matching fields | Data owner |
-| G-05 | Verdict engine approval | Passing unit and integration tests | Engineering |
-| G-06 | Medicine approval | Pharmacist review and preservation tests | Product/pharmacist |
-| G-07 | Privacy approval | Notice, retention, transfer and deletion review | Privacy owner |
-| G-08 | Security approval | Security and privacy test results | Engineering |
-| G-09 | Evaluation approval | Versioned dataset and complete results | Engineering/product |
-| G-10 | Usability approval | Formative comprehension and usability findings | Product/design |
-| G-11 | Reporting approval | Verified official destinations | Product owner |
-| G-12 | Branding approval | Trademark and domain assessment | Product owner |
-| G-13 | Operational approval | Monitoring, incident and data-review ownership | Engineering/product |
-| G-14 | Public launch approval | Legal, source, privacy, safety and operational sign-offs | Product owner |
+| ID   | Gate                       | Required evidence                                                 | Owner               |
+| ---- | -------------------------- | ----------------------------------------------------------------- | ------------------- |
+| G-01 | AI provider approval       | Terms, settings, subprocessors, retention and transfer assessment | Product owner       |
+| G-02 | Regulatory source approval | Source terms, scope and permitted use                             | Product/data owner  |
+| G-03 | Registry record approval   | Provenance and completeness review                                | Data owner          |
+| G-04 | Alert approval             | Original official notice and exact matching fields                | Data owner          |
+| G-05 | Verdict engine approval    | Passing unit and integration tests                                | Engineering         |
+| G-06 | Medicine approval          | Pharmacist review and preservation tests                          | Product/pharmacist  |
+| G-07 | Privacy approval           | Notice, retention, transfer and deletion review                   | Privacy owner       |
+| G-08 | Security approval          | Security and privacy test results                                 | Engineering         |
+| G-09 | Evaluation approval        | Versioned dataset and complete results                            | Engineering/product |
+| G-10 | Usability approval         | Formative comprehension and usability findings                    | Product/design      |
+| G-11 | Reporting approval         | Verified official destinations                                    | Product owner       |
+| G-12 | Branding approval          | Trademark and domain assessment                                   | Product owner       |
+| G-13 | Operational approval       | Monitoring, incident and data-review ownership                    | Engineering/product |
+| G-14 | Public launch approval     | Legal, source, privacy, safety and operational sign-offs          | Product owner       |
 
 ## 22.1 Release states
 
@@ -2102,24 +2156,24 @@ A feature must remain disabled when its specific release gate has not passed.
 
 The following items are explicitly assigned rather than left as vague questions.
 
-| ID | Decision | Default |
-|---|---|---|
-| D-01 | AI provider | No image processing until approval |
-| D-02 | Registry source integration | Official link-out and manually approved records |
-| D-03 | Registry coverage | Partial until documented otherwise |
-| D-04 | Alert matching | Exact batch or exact approved affected-pack name |
-| D-05 | Fuzzy name matching | Informational only; no automatic alert verdict |
-| D-06 | Medicine rewrite | Disabled; verbatim display only |
-| D-07 | Pidgin audio | Disabled until native-speaker approval |
-| D-08 | WhatsApp | Deferred |
-| D-09 | User accounts | Excluded |
-| D-10 | Local history | Off |
-| D-11 | Positive verdict | Only from complete, approved individual evidence |
-| D-12 | Missing registration number | Could not confirm with missing-number flag |
-| D-13 | Failed source lookup | Could not confirm |
-| D-14 | Stale alert index | Disclose limitation; never imply comprehensive absence |
-| D-15 | Public branding | Subject to trademark and domain clearance |
-| D-16 | Commercial model | Free consumer validation initially |
+| ID   | Decision                    | Default                                                |
+| ---- | --------------------------- | ------------------------------------------------------ |
+| D-01 | AI provider                 | No image processing until approval                     |
+| D-02 | Registry source integration | Official link-out and manually approved records        |
+| D-03 | Registry coverage           | Partial until documented otherwise                     |
+| D-04 | Alert matching              | Exact batch or exact approved affected-pack name       |
+| D-05 | Fuzzy name matching         | Informational only; no automatic alert verdict         |
+| D-06 | Medicine rewrite            | Disabled; verbatim display only                        |
+| D-07 | Pidgin audio                | Disabled until native-speaker approval                 |
+| D-08 | WhatsApp                    | Deferred                                               |
+| D-09 | User accounts               | Excluded                                               |
+| D-10 | Local history               | Off                                                    |
+| D-11 | Positive verdict            | Only from complete, approved individual evidence       |
+| D-12 | Missing registration number | Could not confirm with missing-number flag             |
+| D-13 | Failed source lookup        | Could not confirm                                      |
+| D-14 | Stale alert index           | Disclose limitation; never imply comprehensive absence |
+| D-15 | Public branding             | Subject to trademark and domain clearance              |
+| D-16 | Commercial model            | Free consumer validation initially                     |
 
 Every change to these defaults requires a recorded product decision.
 
@@ -2206,26 +2260,26 @@ Secondary news sources may be used to discover potential alerts but never replac
 
 # Appendix A: Changes from v3.1
 
-| Area | v4.0 change |
-|---|---|
-| Strategy | Added market positioning, jobs to be done and commercial strategy |
-| Target users | Defined primary, secondary and future segments |
-| Scope | Established MVP and subsequent releases |
-| Verdicts | Clarified missing number, failed lookup and material discrepancy semantics |
-| Data sources | Incorporated the current NAFDAC iRIMS, NAPAMS and Greenbook landscape |
-| Alert matching | Formalised exact affected-pack evidence requirements |
-| User experience | Added screen inventory, hierarchy and global states |
-| Functional requirements | Added implementable acceptance criteria |
-| AI | Formalised responsibility separation and schema |
-| Medicine | Retained strict label-only boundary |
-| Architecture | Added API contracts, error contracts and domain boundaries |
-| Database | Added explicit entities and relationships |
-| Operations | Added controlled source-review workflow |
-| Privacy | Expanded legal, processing and deletion requirements |
-| Commercial strategy | Added revenue hypotheses and independence safeguards |
-| Analytics | Added North Star metric and safety guardrails |
-| Delivery | Replaced the one-week launch implication with phased release |
-| Governance | Added explicit release gates and decision defaults |
+| Area                    | v4.0 change                                                                |
+| ----------------------- | -------------------------------------------------------------------------- |
+| Strategy                | Added market positioning, jobs to be done and commercial strategy          |
+| Target users            | Defined primary, secondary and future segments                             |
+| Scope                   | Established MVP and subsequent releases                                    |
+| Verdicts                | Clarified missing number, failed lookup and material discrepancy semantics |
+| Data sources            | Incorporated the current NAFDAC iRIMS, NAPAMS and Greenbook landscape      |
+| Alert matching          | Formalised exact affected-pack evidence requirements                       |
+| User experience         | Added screen inventory, hierarchy and global states                        |
+| Functional requirements | Added implementable acceptance criteria                                    |
+| AI                      | Formalised responsibility separation and schema                            |
+| Medicine                | Retained strict label-only boundary                                        |
+| Architecture            | Added API contracts, error contracts and domain boundaries                 |
+| Database                | Added explicit entities and relationships                                  |
+| Operations              | Added controlled source-review workflow                                    |
+| Privacy                 | Expanded legal, processing and deletion requirements                       |
+| Commercial strategy     | Added revenue hypotheses and independence safeguards                       |
+| Analytics               | Added North Star metric and safety guardrails                              |
+| Delivery                | Replaced the one-week launch implication with phased release               |
+| Governance              | Added explicit release gates and decision defaults                         |
 
 # Appendix B: Implementation Rules
 
@@ -2243,4 +2297,3 @@ Secondary news sources may be used to discover potential alerts but never replac
 12. Never sacrifice trust, safety or evidence integrity for a demonstration deadline.
 
 **End of document.**
-

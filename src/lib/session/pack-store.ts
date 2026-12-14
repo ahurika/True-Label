@@ -22,6 +22,7 @@ export interface PackSessionData {
   isStrengthConfirmed: boolean;
   isManuallyEntered?: boolean;
   barcodeData?: string;
+  serialNumber?: string;
   parsedGtin?: string;
   parsedBatch?: string;
   parsedExpiry?: string;
@@ -54,6 +55,7 @@ export const EMPTY_PACK_SESSION: PackSessionData = {
   isStrengthConfirmed: false,
   isManuallyEntered: false,
   barcodeData: '',
+  serialNumber: '',
   parsedGtin: '',
   parsedBatch: '',
   parsedExpiry: '',

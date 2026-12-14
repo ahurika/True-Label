@@ -96,6 +96,7 @@ Extract printed text from this packaging image into strict JSON matching this sc
   "activeIngredients": "active chemical or drug ingredients if medicine",
   "strength": "strength (e.g. 500mg, 100ml) if medicine",
   "barcodeData": "printed or scanned GS1 DataMatrix, GTIN, or barcode digits if legible",
+  "serialNumber": "unique pack serial number if legible",
   "category": "one of: medicine, food, beverage, water, cosmetic, toothpaste, device, herbal, household, other"
 }
 Output strictly valid JSON with no markdown wrapping or additional text.`,

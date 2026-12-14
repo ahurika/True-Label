@@ -36,22 +36,15 @@ export default function ReadingPackPage() {
       }
 
       try {
-        // Stage 1: Image preparation
-        if (isMounted) {
-          setCurrentStage(1);
-          setStageDescription('Optimizing packaging photo for secure text reading...');
-        }
-        await new Promise((r) => setTimeout(r, 300));
-
         let imageBase64 = previewUrl;
         if (previewUrl.includes(',')) {
           imageBase64 = previewUrl.split(',')[1] || '';
         }
 
-        // Stage 2: Packaging text extraction
+        // Stage 2: Packaging text extraction (no artificial waiting delays)
         if (isMounted) {
           setCurrentStage(2);
-          setStageDescription('Reading printed registration numbers, brand, and batch details...');
+          setStageDescription('Reading printed NAFDAC numbers, barcodes, serials, and brand details...');
         }
 
         const scanResponse = await fetch('/api/scans', {
@@ -86,11 +79,13 @@ export default function ReadingPackPage() {
         const medicineStrength = ext.strength || '';
         const batchNumber = ext.batchNumber || '';
         const expiryDate = ext.expiryDate || '';
+        const serialNumber = ext.serialNumber || '';
+        const barcodeData = ext.barcodeData || session.barcodeData || '';
 
-        if (!regNo && !brand && !productName) {
+        if (!regNo && !brand && !productName && !barcodeData) {
           if (isMounted) {
             setScanError(
-              'No registration number, brand, or product name could be read from this image. Please take a clearer photo of the front label or type the details manually.'
+              'No registration number, brand, barcode, or product name could be read from this image. Please take a clearer photo of the front label or type the details manually.'
             );
           }
           return;
@@ -101,7 +96,6 @@ export default function ReadingPackPage() {
           setCurrentStage(3);
           setStageDescription('Checking official NAFDAC records and public safety alerts...');
         }
-        await new Promise((r) => setTimeout(r, 350));
 
         // Save scanned details to session
         setPackSession({
@@ -123,7 +117,8 @@ export default function ReadingPackPage() {
           isNumberConfirmed: Boolean(regNo),
           isIdentityConfirmed: true,
           isStrengthConfirmed: Boolean(medicineStrength),
-          barcodeData: ext.barcodeData || '',
+          barcodeData,
+          serialNumber,
           ocrConfidence: typeof ext.confidenceScore === 'number' ? ext.confidenceScore : undefined,
           verdictResult: null,
         });
@@ -145,8 +140,10 @@ export default function ReadingPackPage() {
               isStrengthConfirmedByUser: Boolean(medicineStrength),
               batchNumber,
               expiryDate,
-              barcodeData: ext.barcodeData || '',
-              packText: [brand, productName, manufacturer, ext.printedDirections].filter(Boolean).join(' '),
+              barcodeData,
+              packText: [brand, productName, manufacturer, ext.printedDirections, serialNumber]
+                .filter(Boolean)
+                .join(' '),
               allowAutomatedScan: true,
               preferConsumerVerdicts: true,
               isNameSearch: !regNo && Boolean(productName || brand),

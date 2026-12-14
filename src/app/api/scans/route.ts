@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { imageBase64, consentGranted, isManualOnly } = validation.data;
+    const { imageBase64, additionalImages = [], consentGranted, isManualOnly } = validation.data;
     const scan = createScanRecord(consentGranted);
 
     // If manual entry route requested, return scanId immediately
@@ -113,8 +113,28 @@ Extract printed pack text accurately and output strictly valid JSON matching the
   "activeIngredients": "Active pharmaceutical ingredients",
   "printedDirections": "Verbatim printed instructions",
   "barcodeData": "Printed or scanned GS1 DataMatrix, GTIN, or barcode digits if legible",
+  "serialNumber": "Unique pack serial number or MAS scratch/pin indicator text if legible",
   "confidenceScore": 0.0 to 1.0
 }`;
+
+    const stripDataPrefix = (b64: string) => (b64.includes(',') ? b64.split(',')[1] || '' : b64);
+    const imageParts = [
+      {
+        inlineData: {
+          mimeType: 'image/jpeg',
+          data: stripDataPrefix(imageBase64),
+        },
+      },
+      ...additionalImages
+        .filter((img) => typeof img === 'string' && img.trim().length > 0)
+        .slice(0, 2)
+        .map((img) => ({
+          inlineData: {
+            mimeType: 'image/jpeg',
+            data: stripDataPrefix(img),
+          },
+        })),
+    ];
 
     const modelsToTry = [
       process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
@@ -136,15 +156,7 @@ Extract printed pack text accurately and output strictly valid JSON matching the
           body: JSON.stringify({
             contents: [
               {
-                parts: [
-                  { text: prompt },
-                  {
-                    inlineData: {
-                      mimeType: 'image/jpeg',
-                      data: imageBase64,
-                    },
-                  },
-                ],
+                parts: [{ text: prompt }, ...imageParts],
               },
             ],
             generationConfig: {

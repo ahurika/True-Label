@@ -13,6 +13,7 @@ export const ExtractionSchema = z.object({
   dosageForm: z.string().default(''),
   printedDirections: z.string().default(''),
   barcodeData: z.string().default(''),
+  serialNumber: z.string().default(''),
   confidenceScore: z.number().min(0).max(1).optional(),
   category: z.enum([
     'medicine',
@@ -149,6 +150,7 @@ export function parsePackText(ocrText: string): ExtractedPackData {
     dosageForm: '',
     printedDirections: '',
     barcodeData: '',
+    serialNumber: '',
     category,
   };
 }

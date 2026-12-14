@@ -68,9 +68,9 @@ export default function HomePage() {
 
         {/* Hero headline */}
         <div>
-          <h1 className="tl-display">Before you buy, read the label.</h1>
+          <h1 className="tl-display">Before you buy, check the pack.</h1>
           <p className="tl-body tl-text-muted tl-mt-1">
-            Photograph a pack, review what was read, then inspect the available evidence.
+            Snap the NAFDAC number, barcode, serial code, or label — or enter details manually for an instant official check.
           </p>
         </div>
 
@@ -80,9 +80,9 @@ export default function HomePage() {
             <div className="tl-cluster" style={{ gap: 12 }}>
               <CalloutMarker number={1} />
               <div>
-                <div className="tl-label-bold">Read the pack</div>
+                <div className="tl-label-bold">Scan or upload once</div>
                 <div className="tl-caption tl-text-muted">
-                  Up to three images: front, back and batch area.
+                  One clear photo of the label, NAFDAC number, barcode, or serial number.
                 </div>
               </div>
             </div>
@@ -92,9 +92,9 @@ export default function HomePage() {
             <div className="tl-cluster" style={{ gap: 12 }}>
               <CalloutMarker number={2} />
               <div>
-                <div className="tl-label-bold">Keep the limits in view</div>
+                <div className="tl-label-bold">Instant evidence check</div>
                 <div className="tl-caption tl-text-muted">
-                  A comparison does not authenticate the contents.
+                  Automatic comparison against available official records and recalls — without proving physical contents.
                 </div>
               </div>
             </div>

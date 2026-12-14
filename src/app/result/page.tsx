@@ -223,6 +223,7 @@ export default function ResultPage() {
           {pack.manufacturer && <SpecRow term="Manufacturer" value={pack.manufacturer} />}
           {pack.category && <SpecRow term="Category" value={pack.category.toUpperCase()} />}
           {pack.batchNumber && <SpecRow term="Batch / code" value={pack.batchNumber} />}
+          {pack.serialNumber && <SpecRow term="Serial number" value={pack.serialNumber} />}
           {pack.expiryDate && <SpecRow term="Expiry date" value={pack.expiryDate} />}
           {pack.medicineStrength && <SpecRow term="Strength" value={pack.medicineStrength} />}
         </Surface>
