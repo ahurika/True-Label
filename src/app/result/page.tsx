@@ -9,10 +9,10 @@ import { FlagIcon } from '@/components/icons';
 import { getPackSession, resetPackSession, PackSessionData } from '@/lib/session/pack-store';
 
 /**
- * Screen D01: The available evidence (PRD v4.0 §8)
- * Clean, simplified result view displaying authoritative verdict and confirmed product information.
- * Follows user directive: shows product information cleanly without excessive clickable elements,
- * concluding with exactly two primary actions: "Retake Photo" and "Close".
+ * Screen D01: The Available Evidence (PRD v4.0 & Consumer Overhaul)
+ * Clean, consumer-centric result view displaying authoritative verdict and plain-language summary.
+ * Purged of developer jargon.
+ * Concludes with clear primary actions: "Check Another Product" and "Close".
  */
 export default function ResultPage() {
   const router = useRouter();
@@ -27,9 +27,13 @@ export default function ResultPage() {
     }
   }, []);
 
-  const handleRetakePhoto = () => {
+  const handleCheckAnother = () => {
     resetPackSession();
-    router.push('/scan/capture');
+    router.push('/');
+  };
+
+  const handleEditDetails = () => {
+    router.push('/review/enter');
   };
 
   const handleClose = () => {
@@ -59,14 +63,14 @@ export default function ResultPage() {
 
           <div className="tl-surface" style={{ textAlign: 'center', padding: '32px 16px' }}>
             <div className="tl-body tl-text-muted tl-mb-2">
-              Start a new check to compare packaging against statutory records and public safety alerts.
+              Start a new check to compare packaging against official records and public safety alerts.
             </div>
             <div className="tl-stack-tight">
-              <Button variant="primary" fullWidth onClick={handleRetakePhoto}>
-                Retake Photo
+              <Button variant="primary" fullWidth onClick={() => router.push('/scan/capture')}>
+                Scan Product
               </Button>
-              <Button variant="secondary" fullWidth onClick={handleClose}>
-                Close
+              <Button variant="secondary" fullWidth onClick={() => router.push('/review/enter')}>
+                Enter Details Manually
               </Button>
             </div>
           </div>
@@ -77,23 +81,69 @@ export default function ResultPage() {
 
   const result = pack.verdictResult;
   const verdictCode = result.verdict;
-  const isAlert = verdictCode === 'alert_match';
-  const isDiscrepancy = verdictCode === 'registration_discrepancy';
+  const isAlert = verdictCode === 'alert_match' || verdictCode === 'safety_alert';
+  const isDiscrepancy =
+    verdictCode === 'registration_discrepancy' || verdictCode === 'suspicious_discrepancy';
+  const isPositive =
+    verdictCode === 'registry_match' ||
+    verdictCode === 'registration_verified' ||
+    verdictCode === 'authentication_confirmed';
+
+  // Locally parsed GS1 barcode fields (structural parse only, never traceability proof)
+  const traceParsed = (
+    result as {
+      evidence?: {
+        traceabilityResult?: {
+          parsedData?: { gtin?: string; batchNumber?: string; expiryDate?: string; serialNumber?: string };
+        };
+      };
+    }
+  ).evidence?.traceabilityResult?.parsedData;
+  const barcodeGtin = traceParsed?.gtin || pack.parsedGtin;
+  const barcodeBatch = traceParsed?.batchNumber || pack.parsedBatch;
+  const barcodeExpiry = traceParsed?.expiryDate || pack.parsedExpiry;
+  const barcodeSerial = traceParsed?.serialNumber || pack.parsedSerial;
+  const hasBarcodeInput = Boolean(pack.barcodeData && pack.barcodeData.trim());
 
   return (
     <AppShell
       hideNav={true}
       headerProps={{
-        title: 'The available evidence',
+        title: 'Verification Result',
         backHref: '/',
       }}
     >
       <Stack gap="default" className="tl-mt-2">
         <div className="tl-caption tl-text-muted">
-          Documentary Evidence Comparison · {pack.isManuallyEntered ? 'Manual Entry' : 'Camera Scan'}
+          Official Evidence Check · {pack.isManuallyEntered ? 'Manual Entry' : 'Packaging Scan'}
         </div>
 
         <h1 className="tl-display">The available evidence</h1>
+
+        {/* Optional Non-Blocking Low OCR Confidence Notice */}
+        {!pack.isManuallyEntered &&
+          typeof pack.ocrConfidence === 'number' &&
+          pack.ocrConfidence < 0.7 && (
+            <div className="tl-callout tl-callout-warning" style={{ fontSize: '13px' }}>
+              <strong>Low reading confidence:</strong> Some text in the photo was hard to read clearly. If any field below looks wrong, tap{' '}
+              <button
+                type="button"
+                onClick={handleEditDetails}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: 'inherit',
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                Edit details
+              </button>{' '}
+              to correct it and re-check.
+            </div>
+          )}
 
         {/* Official Verdict Slip with Mandatory Copied-Number Caveat on Positive Verdict */}
         <VerdictSlip
@@ -103,12 +153,71 @@ export default function ResultPage() {
           showCaveat={result.mandatoryCaveat}
         />
 
-        {/* Confirmed Registration Number Plate */}
-        <NumberPlate value={pack.registrationNumber || 'NOT DETECTED'} />
+        {/* Confirmed / Scanned Registration Number Plate */}
+        <NumberPlate value={pack.registrationNumber || 'NO NUMBER PROVIDED'} />
+
+        {/* Consumer-Friendly Plain Language Evidence Summary */}
+        <Surface>
+          <div className="tl-label-bold tl-mb-1">Verification Summary</div>
+          <div className="tl-stack-tight" style={{ fontSize: '14px', lineHeight: '1.5' }}>
+            <div>
+              <span className="tl-text-muted">What was checked: </span>
+              <span>Available official NAFDAC registration records and public safety alerts.</span>
+            </div>
+            <div>
+              <span className="tl-text-muted">Finding: </span>
+              <span>{result.explanation || result.summary}</span>
+            </div>
+            <div>
+              <span className="tl-text-muted">Important to note: </span>
+              {isPositive ? (
+                <span>
+                  A registered number can be copied onto fake packaging. Always check physical tamper seals, print quality, and package condition.
+                </span>
+              ) : isAlert ? (
+                <span>
+                  This item matches a published safety recall or warning notice. Do not consume or sell this item.
+                </span>
+              ) : isDiscrepancy ? (
+                <span>
+                  Official records disagree with details printed on this pack. Exercise caution before using this product.
+                </span>
+              ) : (
+                <span>
+                  Public registries do not include every legitimately registered product. Not finding a record is NOT proof that the product is unregistered or fake.
+                </span>
+              )}
+            </div>
+          </div>
+        </Surface>
 
         {/* Product Information */}
         <Surface>
-          <div className="tl-label-bold tl-mb-1">Product Details</div>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+            }}
+          >
+            <div className="tl-label-bold">Product Information</div>
+            <button
+              onClick={handleEditDetails}
+              type="button"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--tl-color-primary, #1e40af)',
+                cursor: 'pointer',
+                fontSize: '13px',
+                fontWeight: 600,
+                textDecoration: 'underline',
+              }}
+            >
+              Edit details
+            </button>
+          </div>
           {pack.brand && <SpecRow term="Brand" value={pack.brand} />}
           {pack.productName && <SpecRow term="Product name" value={pack.productName} />}
           {pack.manufacturer && <SpecRow term="Manufacturer" value={pack.manufacturer} />}
@@ -117,6 +226,95 @@ export default function ResultPage() {
           {pack.expiryDate && <SpecRow term="Expiry date" value={pack.expiryDate} />}
           {pack.medicineStrength && <SpecRow term="Strength" value={pack.medicineStrength} />}
         </Surface>
+
+        {/* Reference Record Found Card (helpful for name-only missing-number or regNo-only checks) */}
+        {result.registryRecord &&
+          ((verdictCode === 'could_not_verify' &&
+            (!pack.registrationNumber || result.reasonCode === 'UNCONFIRMED_CRITICAL_FIELD_MISSING')) ||
+            (isPositive && !pack.productName && !pack.brand)) && (
+            <Surface>
+              <div className="tl-label-bold tl-mb-1">
+                {verdictCode === 'could_not_verify'
+                  ? 'Possible matching reference record found'
+                  : 'Official record details'}
+              </div>
+              <SpecRow
+                term="NAFDAC number on record"
+                value={result.registryRecord.registrationNumber}
+              />
+              {result.registryRecord.brand && (
+                <SpecRow term="Brand" value={result.registryRecord.brand} />
+              )}
+              <SpecRow term="Product name" value={result.registryRecord.productName} />
+              {result.registryRecord.manufacturer && (
+                <SpecRow term="Manufacturer" value={result.registryRecord.manufacturer} />
+              )}
+              {verdictCode === 'could_not_verify' && (
+                <p className="tl-caption tl-text-muted tl-mt-1">
+                  Compare the NAFDAC registration number above against what is physically printed on your pack, then tap &ldquo;Edit details&rdquo; to enter the printed number.
+                </p>
+              )}
+            </Surface>
+          )}
+
+        {/* Barcode & Packaging Identifiers Card */}
+        {(barcodeGtin || hasBarcodeInput) && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">Barcode details read from the pack</div>
+            {barcodeGtin && <SpecRow term="GTIN" value={barcodeGtin} />}
+            {barcodeBatch && <SpecRow term="Batch / lot (barcode)" value={barcodeBatch} />}
+            {barcodeExpiry && <SpecRow term="Expiry (barcode)" value={barcodeExpiry} />}
+            {barcodeSerial && <SpecRow term="Serial number" value={barcodeSerial} />}
+            {!barcodeGtin && hasBarcodeInput && (
+              <p className="tl-body tl-mt-1">
+                The barcode text provided could not be read as a valid GS1 code. No barcode check was completed.
+              </p>
+            )}
+            <p className="tl-caption tl-text-muted tl-mt-1">
+              TrueLabel only checked that the barcode is correctly formed. It did not look this barcode up in any GS1 or
+              NAFDAC traceability system, so it does not show that the pack is registered or traceable, or verify its contents.
+            </p>
+          </Surface>
+        )}
+
+        {/* SMS Authentication Guidance Card */}
+        {result.authenticationNotice && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">
+              SMS Authentication Service ({result.authenticationNotice.providerName})
+            </div>
+            <div className="tl-stack-tight" style={{ fontSize: '14px', lineHeight: '1.5' }}>
+              <div>
+                <span className="tl-text-muted">SMS Shortcode: </span>
+                {result.authenticationNotice.shortcode ? (
+                  <strong style={{ fontSize: '15px' }}>{result.authenticationNotice.shortcode}</strong>
+                ) : (
+                  <span>Check pack scratch sticker</span>
+                )}
+              </div>
+              <div>
+                <span className="tl-text-muted">Instructions: </span>
+                <span>{result.authenticationNotice.instructions}</span>
+              </div>
+              <div
+                className="tl-callout tl-callout-info"
+                style={{
+                  marginTop: '8px',
+                  fontSize: '12px',
+                  backgroundColor: 'var(--tl-color-neutral-bg, #f8fafc)',
+                  borderColor: 'var(--tl-color-border-subtle, #cbd5e1)',
+                  padding: '8px 12px',
+                  borderWidth: '1px',
+                  borderStyle: 'solid',
+                  borderRadius: '4px',
+                }}
+              >
+                <strong>Verification Notice: </strong>
+                <span>{result.authenticationNotice.disclaimer}</span>
+              </div>
+            </div>
+          </Surface>
+        )}
 
         {/* Verbatim Directions & Mandatory Pharmacist Notice for Medicines */}
         {pack.category === 'medicine' && (
@@ -135,66 +333,66 @@ export default function ResultPage() {
           </>
         )}
 
-        {/* Recall Details for Verdict 1: Matches a NAFDAC alert */}
+        {/* Recall Details for Safety Alert */}
         {isAlert && result.matchedAlert && (
           <Surface>
-            <div className="tl-label-bold tl-mb-1">NAFDAC Recall Notice</div>
+            <div className="tl-label-bold tl-mb-1">NAFDAC Safety Alert / Recall</div>
             <SpecRow term="Alert Reference" value={result.matchedAlert.alertNumber || 'Official Recall Alert'} />
             <SpecRow term="Recall Title" value={result.matchedAlert.title || 'Contaminated Product Warning'} />
             <SpecRow
-              term="Matched packaging evidence"
-              value={`${result.matchedAlert.matchedField === 'batch_number' ? 'Batch number' : 'Pack name'}: ${result.matchedAlert.matchedValue}`}
+              term="Matched evidence"
+              value={`${result.matchedAlert.matchedField === 'batch_number' ? 'Batch number' : 'Product name'}: ${result.matchedAlert.matchedValue}`}
             />
           </Surface>
         )}
 
-        {/* Discrepancy Details for Verdict 2: Registration details don't match */}
+        {/* Discrepancy Details for Discrepancy Verdict */}
         {isDiscrepancy && result.discrepancies && result.discrepancies.length > 0 && (
           <Surface>
             <div className="tl-label-bold tl-mb-1">Discrepancy Details</div>
             {result.discrepancies.map((disc, idx) => (
-              <SpecRow key={idx} term={`Issue ${idx + 1}`} value={disc} />
+              <SpecRow key={idx} term={`Detail ${idx + 1}`} value={disc} />
             ))}
           </Surface>
         )}
 
-        {/* Independent Flags (PRD v4.0 §6.4) */}
+        {/* Consumer Advisories */}
         {result.flags && result.flags.length > 0 && (
           <div className="tl-stack-tight">
             {result.flags.includes('ALERT_ON_BRAND') && (
               <div className="tl-callout tl-callout-warning" style={{ fontSize: '13px' }}>
                 <FlagIcon size={18} className="tl-mr-1" />
-                <strong>Brand Advisory:</strong> An official NAFDAC alert mentions this brand, but this specific pack name or batch is not listed as affected.
+                <strong>Brand Advisory:</strong> A public NAFDAC alert mentions this brand, but this specific product name or batch was not identified as contaminated or recalled.
               </div>
             )}
             {result.flags.includes('LOOKALIKE_NAME') && (
               <div className="tl-callout tl-callout-warning" style={{ fontSize: '13px' }}>
                 <FlagIcon size={18} className="tl-mr-1" />
-                <strong>Lookalike Warning:</strong> Printed brand resembles a registered brand name but has spelling variations.
+                <strong>Lookalike Warning:</strong> Printed brand name closely resembles a registered brand name with slight spelling differences.
               </div>
             )}
             {result.flags.includes('EXPIRED_PRODUCT') && (
               <div className="tl-callout tl-callout-danger" style={{ fontSize: '13px' }}>
-                <strong>Product Expired:</strong> Printed expiry date is in the past. Do not use or consume expired items.
+                <strong>Product Expired:</strong> Printed expiry date has passed. Do not consume or use expired products.
               </div>
             )}
             {result.flags.includes('DATE_ISSUE') && (
               <div className="tl-callout tl-callout-warning" style={{ fontSize: '13px' }}>
-                <strong>Date Inconsistency:</strong> Printed dates appear ambiguous or inconsistent.
+                <strong>Date Warning:</strong> The printed manufacture or expiry date appears inconsistent.
               </div>
             )}
           </div>
         )}
 
-        {/* Subtle Provenance & Freshness Footer */}
+        {/* Honest Official Source Reference */}
         <div className="tl-caption tl-text-muted" style={{ textAlign: 'center', margin: '8px 0' }}>
-          Source: {result.sourceMetadata?.sourceName || 'Curated Statutory Reference Records'} · Coverage: {result.sourceMetadata?.sourceCoverage?.toUpperCase() || 'PARTIAL'} (absence does not prove non-registration)
+          Checked against available official NAFDAC registration records and public safety alerts.
         </div>
 
-        {/* Result Action CTAs: Exactly Two Actions */}
+        {/* Exactly Two Primary Footer Actions */}
         <Stack gap="tight" className="tl-mt-2">
-          <Button variant="primary" fullWidth onClick={handleRetakePhoto}>
-            Retake Photo
+          <Button variant="primary" fullWidth onClick={handleCheckAnother}>
+            Check Another Product
           </Button>
 
           <Button variant="secondary" fullWidth onClick={handleClose}>

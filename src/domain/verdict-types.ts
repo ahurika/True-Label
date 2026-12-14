@@ -1,4 +1,4 @@
-import { VerdictCode } from './types';
+import { VerdictCode, ConsumerVerdictCode } from './types';
 
 /**
  * ============================================================
@@ -6,7 +6,7 @@ import { VerdictCode } from './types';
  * ============================================================
  */
 
-export type VerdictNumber = 1 | 2 | 3 | 4;
+export type VerdictNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type LegacyVerdictCode = 'registered' | 'alert' | 'number-problem' | 'unconfirmed';
 
@@ -14,11 +14,11 @@ export type AnyVerdictCode = VerdictCode | LegacyVerdictCode;
 
 export interface LegacyVerdictDefinition {
   number: VerdictNumber;
-  code: LegacyVerdictCode;
+  code: LegacyVerdictCode | ConsumerVerdictCode;
   v4Code: VerdictCode;
   title: string;
   iconName: 'Ledger' | 'Bell' | 'Flag' | 'MagnifierQuestion';
-  evaluationPriority: 1 | 2 | 3 | 4;
+  evaluationPriority: 1 | 2 | 3 | 4 | 5 | 6;
   mandatoryCaveat: boolean;
   statusTokenIndex: 1 | 2 | 3 | 4;
 }
@@ -30,7 +30,7 @@ export const VERDICT_DEFINITIONS: Record<VerdictNumber, LegacyVerdictDefinition>
     v4Code: 'registry_match',
     title: 'Registered and matches',
     iconName: 'Ledger',
-    evaluationPriority: 4,
+    evaluationPriority: 6,
     mandatoryCaveat: true,
     statusTokenIndex: 1,
   },
@@ -40,7 +40,7 @@ export const VERDICT_DEFINITIONS: Record<VerdictNumber, LegacyVerdictDefinition>
     v4Code: 'alert_match',
     title: 'Matches a NAFDAC alert',
     iconName: 'Bell',
-    evaluationPriority: 1,
+    evaluationPriority: 2,
     mandatoryCaveat: false,
     statusTokenIndex: 4,
   },
@@ -50,7 +50,7 @@ export const VERDICT_DEFINITIONS: Record<VerdictNumber, LegacyVerdictDefinition>
     v4Code: 'registration_discrepancy',
     title: 'Number problem',
     iconName: 'Flag',
-    evaluationPriority: 2,
+    evaluationPriority: 3,
     mandatoryCaveat: false,
     statusTokenIndex: 3,
   },
@@ -60,13 +60,34 @@ export const VERDICT_DEFINITIONS: Record<VerdictNumber, LegacyVerdictDefinition>
     v4Code: 'could_not_confirm',
     title: 'Could not confirm',
     iconName: 'MagnifierQuestion',
-    evaluationPriority: 3,
+    evaluationPriority: 5,
+    mandatoryCaveat: false,
+    statusTokenIndex: 2,
+  },
+  5: {
+    number: 5,
+    code: 'authentication_confirmed',
+    v4Code: 'authentication_confirmed',
+    title: 'Authentication confirmed',
+    iconName: 'Ledger',
+    evaluationPriority: 1,
+    mandatoryCaveat: false,
+    statusTokenIndex: 1,
+  },
+  6: {
+    number: 6,
+    code: 'service_unavailable',
+    v4Code: 'service_unavailable',
+    title: 'Verification service temporarily unavailable',
+    iconName: 'MagnifierQuestion',
+    evaluationPriority: 4,
     mandatoryCaveat: false,
     statusTokenIndex: 2,
   },
 } as const;
 
 export const VERDICTS_BY_CODE: Record<string, LegacyVerdictDefinition> = {
+  // Legacy codes
   registered: VERDICT_DEFINITIONS[1],
   registry_match: VERDICT_DEFINITIONS[1],
   alert: VERDICT_DEFINITIONS[2],
@@ -75,6 +96,14 @@ export const VERDICTS_BY_CODE: Record<string, LegacyVerdictDefinition> = {
   registration_discrepancy: VERDICT_DEFINITIONS[3],
   unconfirmed: VERDICT_DEFINITIONS[4],
   could_not_confirm: VERDICT_DEFINITIONS[4],
+
+  // 6 Consumer-facing verdicts
+  authentication_confirmed: VERDICT_DEFINITIONS[5],
+  registration_verified: VERDICT_DEFINITIONS[1],
+  safety_alert: VERDICT_DEFINITIONS[2],
+  suspicious_discrepancy: VERDICT_DEFINITIONS[3],
+  service_unavailable: VERDICT_DEFINITIONS[6],
+  could_not_verify: VERDICT_DEFINITIONS[4],
 };
 
 export function getVerdictTitle(verdict: VerdictNumber | AnyVerdictCode): string {

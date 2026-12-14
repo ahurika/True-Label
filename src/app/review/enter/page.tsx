@@ -9,9 +9,11 @@ import { getPackSession, setPackSession } from '@/lib/session/pack-store';
 import { ProductCategory } from '@/domain/types';
 
 /**
- * Screen C05: Enter packaging details manually (PRD v4.0 §5 Step 6)
- * Starts with empty input (zero hardcoded mock data).
- * Follows exact same validation, comparison, and verdict rules as image scan.
+ * Screen C05: Enter packaging details manually (PRD v4.0 & Consumer Overhaul)
+ * Allows flexible searching by product name, manufacturer/applicant, NAFDAC number,
+ * batch/lot, or MAS scratch PIN.
+ * No mandatory NAFDAC number gate.
+ * Directly triggers verification and navigates straight to /result.
  */
 export default function EnterDetailsPage() {
   const router = useRouter();
@@ -24,6 +26,13 @@ export default function EnterDetailsPage() {
   const [expiryDate, setExpiryDate] = useState('');
   const [category, setCategory] = useState<ProductCategory>('medicine');
   const [medicineStrength, setMedicineStrength] = useState('');
+  const [scratchCode, setScratchCode] = useState('');
+  const [barcodeData, setBarcodeData] = useState('');
+  const [masProvider, setMasProvider] = useState<
+    'unknown' | 'sproxil' | 'mpedigree' | 'pharmasecure' | 'savante' | 'kezzler'
+  >('unknown');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
     const session = getPackSession();
@@ -36,50 +45,144 @@ export default function EnterDetailsPage() {
       if (session.expiryDate) setExpiryDate(session.expiryDate);
       if (session.category) setCategory(session.category);
       if (session.medicineStrength) setMedicineStrength(session.medicineStrength);
+      if (session.barcodeData) setBarcodeData(session.barcodeData);
     }
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regNo.trim()) return;
+    setErrorMessage('');
 
-    setPackSession({
-      registrationNumber: regNo.trim(),
-      brand: brand.trim(),
-      productName: product.trim(),
-      manufacturer: manufacturer.trim(),
-      batchNumber: batch.trim(),
-      expiryDate: expiryDate.trim(),
-      category,
-      medicineStrength: medicineStrength.trim(),
-      hasActiveScan: true,
-      isManuallyEntered: true,
-      isNumberConfirmed: false,
-      isIdentityConfirmed: false,
-      isStrengthConfirmed: false,
-      verdictResult: null,
-    });
+    const trimmedRegNo = regNo.trim().toUpperCase();
+    const trimmedBrand = brand.trim();
+    const trimmedProduct = product.trim();
+    const trimmedManufacturer = manufacturer.trim();
+    const trimmedBatch = batch.trim();
+    const trimmedExpiry = expiryDate.trim();
+    const trimmedStrength = medicineStrength.trim();
+    const trimmedScratch = scratchCode.trim();
 
-    router.push('/review');
+    // Verify at least one meaningful search term is provided
+    if (
+      !trimmedRegNo &&
+      !trimmedProduct &&
+      !trimmedBrand &&
+      !trimmedManufacturer &&
+      !trimmedScratch
+    ) {
+      setErrorMessage(
+        'Please enter a product name, brand, manufacturer, or NAFDAC registration number to verify.'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const isNameSearch = !trimmedRegNo;
+
+      // Update session with entered data
+      setPackSession({
+        registrationNumber: trimmedRegNo,
+        brand: trimmedBrand,
+        productName: trimmedProduct,
+        manufacturer: trimmedManufacturer,
+        batchNumber: trimmedBatch,
+        expiryDate: trimmedExpiry,
+        category,
+        medicineStrength: trimmedStrength,
+        barcodeData: barcodeData.trim(),
+        hasActiveScan: true,
+        isManuallyEntered: true,
+        isNumberConfirmed: Boolean(trimmedRegNo),
+        isIdentityConfirmed: Boolean(trimmedProduct || trimmedBrand),
+        isStrengthConfirmed: Boolean(trimmedStrength),
+        verdictResult: null,
+      });
+
+      // Execute verification query
+      const response = await fetch('/api/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          registrationNumber: trimmedRegNo,
+          isNumberConfirmedByUser: Boolean(trimmedRegNo),
+          brand: trimmedBrand,
+          productName: trimmedProduct,
+          manufacturer: trimmedManufacturer,
+          isIdentityConfirmedByUser: Boolean(trimmedProduct || trimmedBrand),
+          category,
+          medicineStrength: trimmedStrength,
+          isStrengthConfirmedByUser: Boolean(trimmedStrength),
+          batchNumber: trimmedBatch,
+          expiryDate: trimmedExpiry,
+          barcodeData: barcodeData.trim(),
+          authenticationCode: category === 'medicine' ? trimmedScratch : undefined,
+          masProvider: category === 'medicine' && masProvider !== 'unknown' ? masProvider : undefined,
+          isManuallyEntered: true,
+          isNameSearch,
+          allowAutomatedScan: true,
+          preferConsumerVerdicts: true,
+        }),
+      });
+
+      const data = await response.json();
+      if (response.ok && data.success && data.result) {
+        const traceParsed = data.result?.evidence?.traceabilityResult?.parsedData;
+        setPackSession({
+          verdictResult: data.result,
+          ...(traceParsed
+            ? {
+                parsedGtin: traceParsed.gtin,
+                parsedBatch: traceParsed.batchNumber,
+                parsedExpiry: traceParsed.expiryDate,
+                parsedSerial: traceParsed.serialNumber,
+              }
+            : {}),
+        });
+      }
+
+      router.push('/result');
+    } catch (err: unknown) {
+      console.error('[EnterDetailsPage] Submission error:', err);
+      // Even if network fails, route to result to show honest service unavailable state
+      router.push('/result');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <AppShell
       headerProps={{
         title: 'Type printed details',
-        backHref: '/scan',
+        backHref: '/',
       }}
     >
       <form onSubmit={handleSubmit}>
         <Stack gap="default" className="tl-mt-2">
-          <div className="tl-caption tl-text-muted">Manual Packaging Entry</div>
+          <div className="tl-caption tl-text-muted">Direct Packaging Verification</div>
 
           <div>
-            <h1 className="tl-title-1">Enter printed details</h1>
+            <h1 className="tl-title-1">Enter product details</h1>
             <p className="tl-body tl-text-muted tl-mt-1">
-              Check every letter and number carefully against your physical packaging.
+              Search by product name, manufacturer, printed NAFDAC number, or scratch PIN.
             </p>
           </div>
+
+          {errorMessage && (
+            <div
+              className="tl-surface"
+              style={{
+                borderColor: 'var(--tl-color-negative-border, #fca5a5)',
+                backgroundColor: 'var(--tl-color-negative-bg, #fef2f2)',
+                color: 'var(--tl-color-negative-text, #991b1b)',
+                padding: '12px 16px',
+              }}
+            >
+              {errorMessage}
+            </div>
+          )}
 
           <FormField
             label="Product Category"
@@ -105,50 +208,34 @@ export default function EnterDetailsPage() {
           </FormField>
 
           <FormField
-            label="Registration number"
-            hint="Printed NAFDAC number (e.g. 04-1234, 01-0812, A0-1234)"
-            htmlFor="regNo"
-          >
-            <RegistrationNumberInput
-              id="regNo"
-              value={regNo}
-              onChange={(e) => setRegNo(e.target.value.toUpperCase())}
-              placeholder="e.g. 04-1234"
-              required
-            />
-          </FormField>
-
-          <FormField
-            label="Brand name"
-            hint="Primary brand printed on the pack"
-            htmlFor="brand"
-          >
-            <TextInput
-              id="brand"
-              value={brand}
-              onChange={(e) => setBrand(e.target.value)}
-              placeholder="e.g. Emzor, Golden Penny"
-              required
-            />
-          </FormField>
-
-          <FormField
-            label="Product name"
-            hint="Specific product title or description"
+            label="Product Name"
+            hint="Name of the product printed on the packaging (e.g. Paracetamol 500mg, Semovita)"
             htmlFor="product"
           >
             <TextInput
               id="product"
               value={product}
               onChange={(e) => setProduct(e.target.value)}
-              placeholder="e.g. Paracetamol 500mg Tablets"
-              required
+              placeholder="e.g. Paracetamol Tablets 500mg"
             />
           </FormField>
 
           <FormField
-            label="Manufacturer"
-            hint="Company name printed on pack"
+            label="Brand Name (Optional)"
+            hint="The brand or trademark on the front of the pack"
+            htmlFor="brand"
+          >
+            <TextInput
+              id="brand"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              placeholder="e.g. Emzor, Golden Penny, Chi"
+            />
+          </FormField>
+
+          <FormField
+            label="Manufacturer or Applicant (Optional)"
+            hint="Name of the pharmaceutical company or manufacturing plant"
             htmlFor="manufacturer"
           >
             <TextInput
@@ -159,59 +246,132 @@ export default function EnterDetailsPage() {
             />
           </FormField>
 
+          <FormField
+            label="NAFDAC Registration Number (Optional)"
+            hint="Printed registration number (e.g. 04-0411, A0-1234, 01-0812)"
+            htmlFor="regNo"
+          >
+            <RegistrationNumberInput
+              id="regNo"
+              value={regNo}
+              onChange={(e) => setRegNo(e.target.value.toUpperCase())}
+              placeholder="e.g. 04-0411 (leave blank if unreadable)"
+            />
+          </FormField>
+
           {category === 'medicine' && (
             <FormField
-              label="Medicine Strength"
-              hint="Active strength printed on medicine box or blister (e.g. 500mg, 20/120mg)"
-              htmlFor="medicineStrength"
+              label="Medicine Strength (Optional)"
+              hint="Active strength printed on the carton or blister pack"
+              htmlFor="strength"
             >
               <TextInput
-                id="medicineStrength"
+                id="strength"
                 value={medicineStrength}
                 onChange={(e) => setMedicineStrength(e.target.value)}
-                placeholder="e.g. 500mg"
+                placeholder="e.g. 500mg, 20mg/120mg"
               />
             </FormField>
           )}
 
-          <div className="tl-cluster" style={{ gap: 12 }}>
-            <div style={{ flex: 1 }}>
+          <FormField
+            label="Batch or Lot Number (Optional)"
+            hint="Printed manufacturing batch code (used to check public recall notices)"
+            htmlFor="batch"
+          >
+            <TextInput
+              id="batch"
+              value={batch}
+              onChange={(e) => setBatch(e.target.value)}
+              placeholder="e.g. B2024-X9, EMZ-9988"
+            />
+          </FormField>
+
+          <FormField
+            label="GS1 Barcode / DataMatrix (Optional)"
+            hint="Printed 13/14-digit GTIN or full barcode text (e.g. 06151100000002)"
+            htmlFor="barcodeData"
+          >
+            <TextInput
+              id="barcodeData"
+              value={barcodeData}
+              onChange={(e) => setBarcodeData(e.target.value)}
+              placeholder="e.g. 06151100000002 or (01)..."
+            />
+          </FormField>
+
+          {category === 'medicine' && (
+            <>
               <FormField
-                label="Batch / Lot Number"
-                hint="Printed batch code (for recall check)"
-                htmlFor="batch"
+                label="MAS Scratch Code / PIN (Optional)"
+                hint="If this medicine has a NAFDAC scratch-off security label, enter the PIN"
+                htmlFor="scratchCode"
               >
                 <TextInput
-                  id="batch"
-                  value={batch}
-                  onChange={(e) => setBatch(e.target.value.toUpperCase())}
-                  placeholder="e.g. B2026-01"
+                  id="scratchCode"
+                  value={scratchCode}
+                  onChange={(e) => setScratchCode(e.target.value)}
+                  placeholder="e.g. 12-digit scratch PIN"
                 />
               </FormField>
-            </div>
 
-            <div style={{ flex: 1 }}>
-              <FormField
-                label="Expiry Date"
-                hint="e.g. 11/2027 or 2027-11-30"
-                htmlFor="expiryDate"
-              >
-                <TextInput
-                  id="expiryDate"
-                  value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  placeholder="e.g. 11/2027"
-                />
-              </FormField>
-            </div>
-          </div>
+              {scratchCode.trim() && (
+                <FormField
+                  label="MAS Provider on Pack (Optional)"
+                  hint="Select the provider printed next to the scratch sticker"
+                  htmlFor="masProvider"
+                >
+                  <select
+                    id="masProvider"
+                    value={masProvider}
+                    onChange={(e) =>
+                      setMasProvider(
+                        e.target.value as
+                          | 'unknown'
+                          | 'sproxil'
+                          | 'mpedigree'
+                          | 'pharmasecure'
+                          | 'savante'
+                          | 'kezzler'
+                      )
+                    }
+                    className="tl-input"
+                    style={{ width: '100%', height: '44px', padding: '0 12px' }}
+                  >
+                    <option value="unknown">Auto-detect from pack (Recommended)</option>
+                    <option value="sproxil">Sproxil (Shortcode: 38353)</option>
+                    <option value="mpedigree">mPedigree (Shortcode: 1393)</option>
+                    <option value="pharmasecure">PharmaSecure (Shortcode: 38351)</option>
+                    <option value="savante">Savanté (Shortcode: 38120)</option>
+                    <option value="kezzler">Kezzler / UBQ-t (Shortcode: 20966)</option>
+                  </select>
+                </FormField>
+              )}
+            </>
+          )}
 
-          <div className="tl-mt-2 tl-stack-tight">
-            <Button variant="primary" fullWidth type="submit" disabled={!regNo.trim() || !brand.trim() || !product.trim()}>
-              Review details
-            </Button>
-            <Button variant="ghost" fullWidth type="button" onClick={() => router.push('/scan/capture')}>
-              Use camera instead
+          <FormField
+            label="Expiry Date (Optional)"
+            hint="Printed expiration date on the packaging"
+            htmlFor="expiry"
+          >
+            <TextInput
+              id="expiry"
+              type="text"
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              placeholder="e.g. 2027-12-31 or 12/2027"
+            />
+          </FormField>
+
+          <div className="tl-mt-3">
+            <Button
+              type="submit"
+              variant="primary"
+              fullWidth
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Verifying Records...' : 'Verify Product'}
             </Button>
           </div>
         </Stack>

@@ -112,6 +112,7 @@ Extract printed pack text accurately and output strictly valid JSON matching the
   "dosageForm": "e.g. Tablets, Syrup, Capsules",
   "activeIngredients": "Active pharmaceutical ingredients",
   "printedDirections": "Verbatim printed instructions",
+  "barcodeData": "Printed or scanned GS1 DataMatrix, GTIN, or barcode digits if legible",
   "confidenceScore": 0.0 to 1.0
 }`;
 

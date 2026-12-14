@@ -21,6 +21,12 @@ export interface PackSessionData {
   isIdentityConfirmed: boolean;
   isStrengthConfirmed: boolean;
   isManuallyEntered?: boolean;
+  barcodeData?: string;
+  parsedGtin?: string;
+  parsedBatch?: string;
+  parsedExpiry?: string;
+  parsedSerial?: string;
+  ocrConfidence?: number;
   verdictResult: CombinedVerdictResult | null;
   hasActiveScan: boolean;
   lastUpdated: string;
@@ -47,6 +53,12 @@ export const EMPTY_PACK_SESSION: PackSessionData = {
   isIdentityConfirmed: false,
   isStrengthConfirmed: false,
   isManuallyEntered: false,
+  barcodeData: '',
+  parsedGtin: '',
+  parsedBatch: '',
+  parsedExpiry: '',
+  parsedSerial: '',
+  ocrConfidence: undefined,
   verdictResult: null,
   hasActiveScan: false,
   lastUpdated: new Date().toISOString(),

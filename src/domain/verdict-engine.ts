@@ -7,10 +7,12 @@ import {
   V4_VERDICT_DEFINITIONS,
   MANDATORY_COPIED_NUMBER_CAVEAT,
   EvidenceReference,
+  VerdictCode,
 } from './types';
 import {
   VerdictNumber,
   VERDICT_DEFINITIONS as LEGACY_VERDICT_DEFINITIONS,
+  VERDICTS_BY_CODE,
   LegacyVerdictDefinition,
 } from './verdict-types';
 import { normalizeRegistrationNumber } from './normalization';
@@ -23,9 +25,13 @@ import { REASON_CODES } from './reason-codes';
 import { validateEvidenceFreshness } from './evidence-validation';
 import { validateAlertProvenance } from './alert-provenance';
 import { validateRegistryRecordProvenance } from './registry-provenance';
+import {
+  PackAuthenticationResult,
+  TraceabilityProviderResult,
+} from './providers/types';
 
 export const DECISION_ENGINE_VERSION = '4.0.0-deterministic';
-export const MATCHING_RULE_VERSION = '2026.11.20-v4';
+export const MATCHING_RULE_VERSION = '2026.11.24-consumer-v4.1';
 
 export interface CombinedVerdictResult extends Omit<V4VerdictResult, 'verdictDefinition'> {
   verdictNumber: VerdictNumber;
@@ -35,34 +41,56 @@ export interface CombinedVerdictResult extends Omit<V4VerdictResult, 'verdictDef
 
 export type VerdictEngineResult = CombinedVerdictResult;
 
+export interface VerdictEvaluationOptions {
+  isBrandOnlyAlert?: boolean;
+  referenceNow?: Date;
+  lookupFailedOrTimedOut?: boolean;
+  authenticationResult?: PackAuthenticationResult;
+  traceabilityResult?: TraceabilityProviderResult;
+  allowAutomatedScan?: boolean;
+  preferConsumerVerdicts?: boolean;
+}
+
 /**
  * ============================================================
- * TRUELABEL DETERMINISTIC VERDICT ENGINE (PRD v4.0 §6)
+ * TRUELABEL DETERMINISTIC VERDICT ENGINE (PRD v4.0 & Consumer Overhaul)
  * Pure TypeScript business logic for statutory packaging comparison.
  * Evaluates rules in strict numerical sequence.
  * 
  * Strict Priority Order:
- * 1. Priority 1: alert_match (Verdict 2)
- * 2. Priority 2: registration_discrepancy (Verdict 3)
- * 3. Priority 3: could_not_confirm (Verdict 4)
- * 4. Priority 4: registry_match (Verdict 1)
+ * 1. Priority 1: Unique pack authentication confirmed (authentication_confirmed)
+ * 2. Priority 2: Matches a NAFDAC alert (alert_match / safety_alert)
+ * 3. Priority 3: Registration details don't match (registration_discrepancy / suspicious_discrepancy)
+ * 4. Priority 4: Service temporarily unavailable (service_unavailable / could_not_confirm)
+ * 5. Priority 5: Could not verify from available records (could_not_confirm / could_not_verify)
+ * 6. Priority 6: Registry details match (registry_match / registration_verified)
  * ============================================================
  */
 export function evaluateVerdict(
   input: ConfirmedPackInput,
   alertMatch: MatchedAlertEvidence | null,
   registryRecord: RegistryRecordEvidence | null,
-  options?: {
-    isBrandOnlyAlert?: boolean;
-    referenceNow?: Date;
-    lookupFailedOrTimedOut?: boolean;
+  options?: VerdictEvaluationOptions
+): CombinedVerdictResult {
+  const result = evaluateVerdictInternal(input, alertMatch, registryRecord, options);
+  if (options?.authenticationResult?.notice) {
+    result.authenticationNotice = options.authenticationResult.notice;
   }
+  return result;
+}
+
+function evaluateVerdictInternal(
+  input: ConfirmedPackInput,
+  alertMatch: MatchedAlertEvidence | null,
+  registryRecord: RegistryRecordEvidence | null,
+  options?: VerdictEvaluationOptions
 ): CombinedVerdictResult {
   const flags: string[] = [];
   const discrepancies: string[] = [];
   const evidenceRefs: EvidenceReference[] = [];
 
   const now = options?.referenceNow || new Date();
+  const preferConsumer = Boolean(options?.preferConsumerVerdicts);
 
   // 1. Evaluate Date and Freshness
   const dateEval = evaluateDateStatus(input.expiryDate, input.manufactureDate, now);
@@ -76,20 +104,68 @@ export function evaluateVerdict(
   }
 
   // Gate checks tracking
-  const gateChecks = {
-    numberConfirmed: input.isNumberConfirmedByUser,
-    identityConfirmed: input.isIdentityConfirmedByUser,
+  const gateChecks: V4VerdictResult['gateChecks'] = {
+    numberConfirmed: Boolean(
+      normalizeRegistrationNumber(input.registrationNumber) &&
+        (input.isNumberConfirmedByUser || options?.allowAutomatedScan)
+    ),
+    identityConfirmed: Boolean(input.isIdentityConfirmedByUser || options?.allowAutomatedScan),
     activeRecordFound: false,
     brandMatches: false,
     noAlertApplies: true,
     categoryApprovedForPositive: input.category !== 'household',
     strengthConfirmedIfMedicine:
-      input.category !== 'medicine' || Boolean(input.isStrengthConfirmedByUser),
+      input.category !== 'medicine' ||
+      Boolean(input.isStrengthConfirmedByUser || options?.allowAutomatedScan),
     recordComplete: false,
     sourceFresh: true,
+    registrationNumberMatches: false,
   };
 
   // Add evidence references
+  if (options?.authenticationResult) {
+    if (options.authenticationResult.status === 'authenticated') {
+      evidenceRefs.push({
+        type: 'authentication',
+        sourceName: options.authenticationResult.providerName,
+        retrievedAt: options.authenticationResult.checkedAt,
+        lastVerifiedAt: options.authenticationResult.checkedAt,
+        checkedItem: 'Security scratch PIN / unique pack identifier',
+        finding: options.authenticationResult.message,
+      });
+    } else if (
+      options.authenticationResult.status === 'unsupported_provider' ||
+      options.authenticationResult.status === 'provider_unknown'
+    ) {
+      evidenceRefs.push({
+        type: 'authentication',
+        sourceName: options.authenticationResult.providerName,
+        retrievedAt: options.authenticationResult.checkedAt,
+        lastVerifiedAt: options.authenticationResult.checkedAt,
+        checkedItem: 'Security scratch PIN / unique pack identifier',
+        finding: options.authenticationResult.message,
+      });
+    }
+  }
+
+  if (options?.traceabilityResult && options.traceabilityResult.parsedData?.gtin) {
+    const traceStatus = options.traceabilityResult.status;
+    const findingDesc =
+      options.traceabilityResult.message ||
+      (traceStatus === 'structure_valid' || traceStatus === 'parsed_only'
+        ? 'Local GS1 barcode syntax valid (unverified serialization; requires GS1 Nigeria integration).'
+        : `Traceability status: ${traceStatus}`);
+
+    evidenceRefs.push({
+      type: 'traceability',
+      sourceName: options.traceabilityResult.providerName,
+      retrievedAt: options.traceabilityResult.checkedAt,
+      lastVerifiedAt: options.traceabilityResult.checkedAt,
+      checkedItem: `GS1 GTIN: ${options.traceabilityResult.parsedData.gtin}`,
+      finding: findingDesc,
+    });
+  }
+
   if (alertMatch) {
     evidenceRefs.push({
       type: 'alert',
@@ -106,7 +182,7 @@ export function evaluateVerdict(
     gateChecks.activeRecordFound = registryRecord.status === 'active';
     evidenceRefs.push({
       type: 'registry',
-      sourceName: registryRecord.sourceName || 'Curated NAFDAC Statutory Record',
+      sourceName: registryRecord.sourceName || 'Official NAFDAC Statutory Record',
       sourceUrl: registryRecord.sourceUrl,
       retrievedAt: registryRecord.retrievedAt || now.toISOString(),
       lastVerifiedAt: registryRecord.lastVerifiedAt || now.toISOString(),
@@ -116,7 +192,7 @@ export function evaluateVerdict(
   }
 
   const sourceMetadata = {
-    sourceName: registryRecord?.sourceName || 'Curated Statutory Reference Records',
+    sourceName: registryRecord?.sourceName || 'Official Statutory Reference Records',
     sourceCoverage: registryRecord?.sourceCoverage || 'partial',
     recordCompleteness: registryRecord?.recordCompleteness || 'complete',
     lastVerifiedAt: registryRecord?.lastVerifiedAt || now.toISOString(),
@@ -124,10 +200,39 @@ export function evaluateVerdict(
   };
 
   // ────────────────────────────────────────────────────────────
-  // RULE 1 (Priority 1): Matches a NAFDAC alert -> 'alert_match' (Legacy Verdict 2)
+  // RULE 0 (Top Priority): Unique Pack Authentication Confirmed
+  // If a valid scratch PIN / MAS code was verified by the provider
+  // ────────────────────────────────────────────────────────────
+  if (options?.authenticationResult?.status === 'authenticated') {
+    const summary = 'The unique packaging security code was verified by the authorized authentication service. Genuine pack security seal confirmed.';
+    const vCode: VerdictCode = preferConsumer ? 'authentication_confirmed' : 'authentication_confirmed';
+
+    return {
+      verdict: vCode,
+      verdictNumber: 5,
+      verdictDefinition: VERDICTS_BY_CODE['authentication_confirmed'] ?? LEGACY_VERDICT_DEFINITIONS[5],
+      displayLabel: V4_VERDICT_DEFINITIONS.authentication_confirmed.displayLabel,
+      reasonCode: 'AUTHENTICATION_PIN_CONFIRMED',
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      evidenceReferences: evidenceRefs,
+      matchedAlert: alertMatch || undefined,
+      registryRecord: registryRecord || undefined,
+      discrepancies,
+      flags: flags as FlagCode[],
+      sourceMetadata,
+      matchingRuleVersion: MATCHING_RULE_VERSION,
+      decisionEngineVersion: DECISION_ENGINE_VERSION,
+      nextRecommendedAction:
+        'The pack security code was successfully verified. Always inspect packaging seals and tamper bands for signs of physical interference.',
+      gateChecks,
+    };
+  }
+
+  // ────────────────────────────────────────────────────────────
+  // RULE 1 (Priority 1): Matches a NAFDAC alert -> 'alert_match' / 'safety_alert'
   // Triggered ONLY by exact batch number or exact affected-pack name.
-  // Brand-only similarity NEVER triggers alert_match.
-  // In production, requires verified official alert: synthetic or unverified alerts cannot trigger alert_match
   // ────────────────────────────────────────────────────────────
   if (alertMatch) {
     const isProductionEnv = process.env.NODE_ENV === 'production';
@@ -162,12 +267,15 @@ export function evaluateVerdict(
           : REASON_CODES.ALERT_AFFECTED_PACK_NAME_MATCH;
 
       const summary = `A specific public NAFDAC recall notice (${alertMatch.alertNumber}) explicitly identifies this product batch or packaging description. Do not consume or distribute this pack.`;
+      const vCode: VerdictCode = preferConsumer ? 'safety_alert' : 'alert_match';
 
       return {
-        verdict: 'alert_match',
+        verdict: vCode,
         verdictNumber: 2,
         verdictDefinition: LEGACY_VERDICT_DEFINITIONS[2],
-        displayLabel: V4_VERDICT_DEFINITIONS.alert_match.displayLabel,
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.safety_alert.displayLabel
+          : V4_VERDICT_DEFINITIONS.alert_match.displayLabel,
         reasonCode,
         explanation: summary,
         summary,
@@ -186,32 +294,92 @@ export function evaluateVerdict(
       };
     }
 
-    // Brand-only match is an informational flag only, NEVER an Alert verdict (PRD §6.2)
-    if (alertMatch.matchedField === 'brand_only') {
+    if (isAlertProductionEligible && alertMatch.matchedField === 'brand_only') {
       flags.push('ALERT_ON_BRAND_ONLY');
       flags.push('ALERT_ON_BRAND');
     }
   }
 
   // ────────────────────────────────────────────────────────────
-  // RULE 2 (Priority 2): Registration details don't match -> 'registration_discrepancy' (Legacy Verdict 3)
-  // Triggered when reliable evidence establishes:
-  // - Number is malformed or invalid
-  // - Number belongs to a different product identity or manufacturer
-  // - Record is explicitly marked inactive, cancelled, or expired
-  // - Documented complete source proves absence of registration
+  // RULE 2 (Priority 2): Registration details don't match -> 'registration_discrepancy' / 'suspicious_discrepancy'
   // ────────────────────────────────────────────────────────────
+
+  // Missing pack registration number check
+  const normPackNum = normalizeRegistrationNumber(input.registrationNumber);
+  if (!normPackNum) {
+    gateChecks.numberConfirmed = false;
+    gateChecks.registrationNumberMatches = false;
+
+    if (registryRecord) {
+      const summary = preferConsumer
+        ? `A matching official reference record was found for "${registryRecord.brand ? registryRecord.brand + ' ' : ''}${registryRecord.productName}". However, because no registration number from your packaging was provided, documentary comparison could not be completed. Check the printed NAFDAC number on your pack to confirm.`
+        : `A matching statutory reference record was found for "${registryRecord.brand ? registryRecord.brand + ' ' : ''}${registryRecord.productName}". The printed pack registration number was not provided for documentary comparison.`;
+
+      return {
+        verdict: preferConsumer ? 'could_not_verify' : 'could_not_confirm',
+        verdictNumber: 4,
+        verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+          : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+        reasonCode: REASON_CODES.UNCONFIRMED_CRITICAL_FIELD_MISSING,
+        explanation: summary,
+        summary,
+        mandatoryCaveat: false,
+        evidenceReferences: evidenceRefs,
+        registryRecord,
+        discrepancies,
+        flags: flags as FlagCode[],
+        sourceMetadata,
+        matchingRuleVersion: MATCHING_RULE_VERSION,
+        decisionEngineVersion: DECISION_ENGINE_VERSION,
+        nextRecommendedAction:
+          'Inspect the physical pack for a printed NAFDAC registration number and enter it to complete the verification comparison.',
+        gateChecks,
+      };
+    } else {
+      const summary = preferConsumer
+        ? 'No registration number from your packaging was provided to compare against official records. Please provide the printed NAFDAC registration number.'
+        : 'Registration number was not provided for statutory verification.';
+
+      return {
+        verdict: preferConsumer ? 'could_not_verify' : 'could_not_confirm',
+        verdictNumber: 4,
+        verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+          : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+        reasonCode: REASON_CODES.UNCONFIRMED_CRITICAL_FIELD_MISSING,
+        explanation: summary,
+        summary,
+        mandatoryCaveat: false,
+        evidenceReferences: evidenceRefs,
+        discrepancies,
+        flags: flags as FlagCode[],
+        sourceMetadata,
+        matchingRuleVersion: MATCHING_RULE_VERSION,
+        decisionEngineVersion: DECISION_ENGINE_VERSION,
+        nextRecommendedAction:
+          'Inspect the physical pack for a printed NAFDAC registration number and enter it to run the verification comparison.',
+        gateChecks,
+      };
+    }
+  }
 
   // Format check on registration number
   const regValidation = validateRegistrationNumber(input.registrationNumber, input.category);
   if (!regValidation.isValid) {
     discrepancies.push(`Registration number format issue: ${regValidation.error}`);
     const summary = `The registration number printed on the pack ("${input.registrationNumber}") is malformed or invalid for statutory registration records.`;
+    const vCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
+
     return {
-      verdict: 'registration_discrepancy',
+      verdict: vCode,
       verdictNumber: 3,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
-      displayLabel: V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+        : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
       reasonCode: REASON_CODES.DISCREPANCY_REGISTRATION_NUMBER_MALFORMED,
       explanation: summary,
       summary,
@@ -229,15 +397,52 @@ export function evaluateVerdict(
   }
 
   if (registryRecord) {
+    // 2A. Registration number mismatch against found record (Scenario C: wrong pack number provided)
+    const normRecNum = normalizeRegistrationNumber(registryRecord.registrationNumber);
+    if (normPackNum && normRecNum && normPackNum !== normRecNum) {
+      gateChecks.registrationNumberMatches = false;
+      discrepancies.push(
+        `Registration number mismatch: Pack displays "${input.registrationNumber}", but official record for "${registryRecord.brand ? registryRecord.brand + ' ' : ''}${registryRecord.productName}" is registered under "${registryRecord.registrationNumber}".`
+      );
+      const summary = `Registration number ${input.registrationNumber} does not match the official registration number (${registryRecord.registrationNumber}) on record for "${registryRecord.brand ? registryRecord.brand + ' ' : ''}${registryRecord.productName}".`;
+      const vCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
+
+      return {
+        verdict: vCode,
+        verdictNumber: 3,
+        verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+          : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+        reasonCode: REASON_CODES.DISCREPANCY_NUMBER_BELONGS_TO_OTHER_PRODUCT,
+        explanation: summary,
+        summary,
+        mandatoryCaveat: false,
+        evidenceReferences: evidenceRefs,
+        registryRecord,
+        discrepancies,
+        flags: flags as FlagCode[],
+        sourceMetadata,
+        matchingRuleVersion: MATCHING_RULE_VERSION,
+        decisionEngineVersion: DECISION_ENGINE_VERSION,
+        nextRecommendedAction:
+          'Inspect the physical pack carefully. The printed registration number does not match official records for this product.',
+        gateChecks,
+      };
+    }
     // 2A. Record explicitly inactive or expired in official source
     if (registryRecord.status === 'inactive' || registryRecord.isExpired) {
       discrepancies.push('The registered record is explicitly listed as inactive or expired.');
       const summary = `Registration number ${input.registrationNumber} exists in statutory records but is marked inactive, lapsed, or expired.`;
+      const vCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
+
       return {
-        verdict: 'registration_discrepancy',
+        verdict: vCode,
         verdictNumber: 3,
         verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
-        displayLabel: V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+          : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
         reasonCode: REASON_CODES.DISCREPANCY_RECORD_INACTIVE_OR_EXPIRED,
         explanation: summary,
         summary,
@@ -270,12 +475,6 @@ export function evaluateVerdict(
     }
 
     if (identityCheck.isMaterialMismatch && !identityCheck.overallIdentityMatch) {
-      // PROVENANCE GUARD FOR DISCREPANCY VERDICTS:
-      // A definitive discrepancy verdict (declaring that a printed number belongs to a different manufacturer)
-      // requires an independently verified official record (such as Green Book record 04-0411).
-      // If the registry record is historical, unverified, or synthetic (such as Medik-55 04-1234),
-      // its association with a manufacturer is not an independently confirmed statutory fact and
-      // CANNOT prove a packaging discrepancy. The engine must fail closed to could_not_confirm.
       const isProductionEnv = process.env.NODE_ENV === 'production';
       const isRecordVerifiedOfficial = isProductionEnv
         ? validateRegistryRecordProvenance({
@@ -298,11 +497,15 @@ export function evaluateVerdict(
       if (!isRecordVerifiedOfficial) {
         flags.push('INCOMPLETE_SOURCE');
         const summary = `The statutory reference record for registration number ${input.registrationNumber} is historical or unverified and cannot independently confirm manufacturer authorization or prove a packaging discrepancy.`;
+        const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
         return {
-          verdict: 'could_not_confirm',
+          verdict: vCode,
           verdictNumber: 4,
           verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-          displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+          displayLabel: preferConsumer
+            ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+            : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
           reasonCode: REASON_CODES.UNCONFIRMED_RECORD_INCOMPLETE,
           explanation: summary,
           summary,
@@ -322,11 +525,15 @@ export function evaluateVerdict(
 
       discrepancies.push(...identityCheck.mismatchDetails);
       const summary = `Registration number ${input.registrationNumber} is registered to a different product: "${registryRecord.brand || ''} ${registryRecord.productName}" (Manufacturer: ${registryRecord.manufacturer || 'Different entity'}), not "${input.brand} ${input.productName}".`;
+      const vCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
+
       return {
-        verdict: 'registration_discrepancy',
+        verdict: vCode,
         verdictNumber: 3,
         verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
-        displayLabel: V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+          : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
         reasonCode: REASON_CODES.DISCREPANCY_NUMBER_BELONGS_TO_OTHER_PRODUCT,
         explanation: summary,
         summary,
@@ -346,16 +553,20 @@ export function evaluateVerdict(
   }
 
   // 2C. Absence from a complete source (PRD §6.2)
-  if (!registryRecord && input.isNumberConfirmedByUser) {
+  if (!registryRecord && (input.isNumberConfirmedByUser || options?.allowAutomatedScan)) {
     const coverageEval = evaluateSourceCoverage(sourceMetadata.sourceCoverage);
     if (coverageEval.canSupportAbsenceDiscrepancy) {
       discrepancies.push('Registration number was not found in an exhaustive statutory database.');
       const summary = `Registration number ${input.registrationNumber} does not appear in the complete statutory registry dataset for ${input.category}.`;
+      const vCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
+
       return {
-        verdict: 'registration_discrepancy',
+        verdict: vCode,
         verdictNumber: 3,
         verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
-        displayLabel: V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+          : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
         reasonCode: REASON_CODES.DISCREPANCY_ABSENCE_IN_COMPLETE_REGISTRY,
         explanation: summary,
         summary,
@@ -374,23 +585,23 @@ export function evaluateVerdict(
   }
 
   // ────────────────────────────────────────────────────────────
-  // RULE 3 (Priority 3): Could not confirm -> 'could_not_confirm' (Legacy Verdict 4)
-  // Triggered when evidence is insufficient, unconfirmed, or incomplete:
-  // - Lookup failed or timed out
-  // - User did not confirm required critical fields
-  // - Source is partial and record was not found
-  // - Category is unsupported for positive matching (e.g. household products)
-  // - Record is stale or lacks field provenance
-  // - Identity is ambiguous
+  // RULE 3 (Priority 3/4): Service unavailable or Lookup timeout
   // ────────────────────────────────────────────────────────────
-
   if (options?.lookupFailedOrTimedOut) {
-    const summary = 'The registry lookup service timed out or could not be reached. Documentary comparison could not be completed.';
+    const summary = preferConsumer
+      ? 'The statutory database lookup service timed out or could not be reached. Documentary comparison could not be completed at this time.'
+      : 'The statutory database lookup service timed out or could not be reached. Documentary comparison could not be completed.';
+    const vCode: VerdictCode = preferConsumer ? 'service_unavailable' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
-      verdictNumber: 4,
-      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      verdict: vCode,
+      verdictNumber: preferConsumer ? 6 : 4,
+      verdictDefinition: (preferConsumer
+        ? VERDICTS_BY_CODE['service_unavailable']
+        : LEGACY_VERDICT_DEFINITIONS[4]) ?? LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.service_unavailable.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_LOOKUP_FAILED_TIMEOUT,
       explanation: summary,
       summary,
@@ -406,14 +617,18 @@ export function evaluateVerdict(
     };
   }
 
-  // Gate: User Confirmation Check
-  if (!input.isNumberConfirmedByUser || !input.isIdentityConfirmedByUser) {
+  // Gate: User Confirmation Check (only strictly required when NOT in automated scan mode)
+  if (!options?.allowAutomatedScan && (!input.isNumberConfirmedByUser || !input.isIdentityConfirmedByUser)) {
     const summary = 'The registration number or product identity fields were not explicitly confirmed by the user. TrueLabel never assumes unconfirmed transcription is accurate.';
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
+      verdict: vCode,
       verdictNumber: 4,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_USER_NOT_CONFIRMED,
       explanation: summary,
       summary,
@@ -430,14 +645,18 @@ export function evaluateVerdict(
   }
 
   // Gate: Medicine strength confirmation
-  if (input.category === 'medicine' && !input.isStrengthConfirmedByUser) {
+  if (input.category === 'medicine' && !input.isStrengthConfirmedByUser && !options?.allowAutomatedScan) {
     flags.push('MEDICINE_STRENGTH_UNCONFIRMED');
     const summary = 'Active medicine strength was not confirmed. For pharmaceutical packaging, active strength must be confirmed before positive matching.';
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
+      verdict: vCode,
       verdictNumber: 4,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_USER_NOT_CONFIRMED,
       explanation: summary,
       summary,
@@ -453,15 +672,19 @@ export function evaluateVerdict(
     };
   }
 
-  // Gate: Category Support (PRD §1.1 & §8.2: Household products can NEVER receive positive matching)
+  // Gate: Category Support (Household products can NEVER receive positive matching)
   if (input.category === 'household') {
     flags.push('HOUSEHOLD_CATEGORY_LIMITED');
     const summary = 'Household cleaning, pesticide, and chemical products do not currently have an approved statutory registry dataset in TrueLabel. No public recall alerts matched this pack.';
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
+      verdict: vCode,
       verdictNumber: 4,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_CATEGORY_UNSUPPORTED_FOR_POSITIVE,
       explanation: summary,
       summary,
@@ -480,12 +703,18 @@ export function evaluateVerdict(
   // Gate: No Record Found in Partial Source
   if (!registryRecord) {
     flags.push('PARTIAL_SOURCE_NO_MATCH');
-    const summary = `No record matching number "${input.registrationNumber}" was found in our curated statutory reference dataset. Because our dataset has partial coverage, this does NOT mean the product is unregistered.`;
+    const summary = preferConsumer
+      ? `No matching record was found in available official datasets for ${input.registrationNumber ? `number ${input.registrationNumber}` : `"${input.productName || input.brand}"`}. Because official public registers are incomplete, this does NOT prove the product is unregistered or fake.`
+      : `No record matching number "${input.registrationNumber}" was found in our curated statutory reference dataset. Because our dataset has partial coverage, this does NOT mean the product is unregistered.`;
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
+      verdict: vCode,
       verdictNumber: 4,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_NO_RECORD_FOUND_PARTIAL_SOURCE,
       explanation: summary,
       summary,
@@ -523,12 +752,18 @@ export function evaluateVerdict(
 
   if (!isRecordEligibleForPositiveMatch) {
     flags.push('INCOMPLETE_SOURCE');
-    const summary = `The statutory reference record for ${input.registrationNumber} is unverified, historical, or incomplete and cannot support a positive registration match.`;
+    const summary = preferConsumer
+      ? `The official reference record for ${input.registrationNumber} is awaiting regulatory verification and cannot confirm registration.`
+      : `The statutory reference record for ${input.registrationNumber} is unverified, historical, or incomplete and cannot support a positive registration match.`;
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
+      verdict: vCode,
       verdictNumber: 4,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_RECORD_INCOMPLETE,
       explanation: summary,
       summary,
@@ -550,11 +785,15 @@ export function evaluateVerdict(
   gateChecks.recordComplete = completeness.isComplete;
   if (!completeness.isComplete) {
     const summary = `The available statutory record for ${input.registrationNumber} is missing required identity fields (${completeness.missingFields.join(', ')}). A positive match cannot be confirmed without complete identity provenance.`;
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
     return {
-      verdict: 'could_not_confirm',
+      verdict: vCode,
       verdictNumber: 4,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
       reasonCode: REASON_CODES.UNCONFIRMED_RECORD_INCOMPLETE,
       explanation: summary,
       summary,
@@ -571,19 +810,23 @@ export function evaluateVerdict(
     };
   }
 
-  // Gate: Evidence Freshness (90-day threshold, evaluated if lastVerifiedAt is explicitly given)
+  // Gate: Evidence Freshness (90-day threshold)
   if (registryRecord.lastVerifiedAt) {
     const freshness = validateEvidenceFreshness(registryRecord.lastVerifiedAt, 'registry', now);
     gateChecks.sourceFresh = !freshness.isStale;
     if (freshness.isStale) {
       flags.push('INCOMPLETE_SOURCE');
       sourceMetadata.isStale = true;
-      const summary = `The statutory reference record for this product was last verified on ${freshness.lastVerifiedIso} and exceeds the 90-day freshness window. Current registration status cannot be confirmed.`;
+      const summary = `The official reference record for this product was last verified on ${freshness.lastVerifiedIso} and exceeds the 90-day freshness window. Current registration status cannot be confirmed.`;
+      const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
       return {
-        verdict: 'could_not_confirm',
+        verdict: vCode,
         verdictNumber: 4,
         verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-        displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+          : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
         reasonCode: REASON_CODES.UNCONFIRMED_SOURCE_STALE_OR_UNAVAILABLE,
         explanation: summary,
         summary,
@@ -602,21 +845,25 @@ export function evaluateVerdict(
   }
 
   // ────────────────────────────────────────────────────────────
-  // RULE 4 (Priority 4): High-Evidence Gate Passed -> 'registry_match' (Legacy Verdict 1)
-  // All 12 mandatory conditions pass cleanly.
+  // RULE 4 (Priority 4/6): High-Evidence Gate Passed -> 'registry_match' / 'registration_verified'
   // ────────────────────────────────────────────────────────────
-  const normPackNum = normalizeRegistrationNumber(input.registrationNumber);
   const normRecNum = normalizeRegistrationNumber(registryRecord.registrationNumber);
 
   if (normPackNum === normRecNum && registryRecord.status === 'active') {
     gateChecks.brandMatches = true;
-    const summary = `Confirmed packaging details correspond to an active official statutory registration record for ${registryRecord.brand || ''} ${registryRecord.productName}.`;
+    gateChecks.registrationNumberMatches = true;
+    const summary = preferConsumer
+      ? `Packaging details correspond to an active official NAFDAC registration record for ${registryRecord.brand || ''} ${registryRecord.productName}.`
+      : `Confirmed packaging details correspond to an active official statutory registration record for ${registryRecord.brand || ''} ${registryRecord.productName}.`;
+    const vCode: VerdictCode = preferConsumer ? 'registration_verified' : 'registry_match';
 
     return {
-      verdict: 'registry_match',
+      verdict: vCode,
       verdictNumber: 1,
       verdictDefinition: LEGACY_VERDICT_DEFINITIONS[1],
-      displayLabel: V4_VERDICT_DEFINITIONS.registry_match.displayLabel,
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.registration_verified.displayLabel
+        : V4_VERDICT_DEFINITIONS.registry_match.displayLabel,
       reasonCode: REASON_CODES.REGISTRY_MATCH_ALL_CONDITIONS_PASSED,
       explanation: summary,
       summary,
@@ -635,13 +882,17 @@ export function evaluateVerdict(
     };
   }
 
-  // Default fallback if any unexpected condition slipped through
+  // Default fallback
   const fallbackSummary = 'Available evidence is insufficient to reach an unambiguous conclusion.';
+  const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
   return {
-    verdict: 'could_not_confirm',
+    verdict: vCode,
     verdictNumber: 4,
     verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-    displayLabel: V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+    displayLabel: preferConsumer
+      ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+      : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
     reasonCode: REASON_CODES.UNCONFIRMED_IDENTITY_AMBIGUOUS,
     explanation: fallbackSummary,
     summary: fallbackSummary,

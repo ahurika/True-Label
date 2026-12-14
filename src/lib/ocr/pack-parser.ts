@@ -6,9 +6,14 @@ export const ExtractionSchema = z.object({
   productName: z.string().default(''),
   manufacturer: z.string().default(''),
   batchNumber: z.string().default(''),
+  manufactureDate: z.string().default(''),
   expiryDate: z.string().default(''),
   activeIngredients: z.string().default(''),
   strength: z.string().default(''),
+  dosageForm: z.string().default(''),
+  printedDirections: z.string().default(''),
+  barcodeData: z.string().default(''),
+  confidenceScore: z.number().min(0).max(1).optional(),
   category: z.enum([
     'medicine',
     'food',
@@ -93,51 +98,57 @@ export function parsePackText(ocrText: string): ExtractedPackData {
     }
     if (/paracetamol/i.test(clean)) {
       activeIng = 'Paracetamol';
-      brand = 'Emzor';
-      prodName = `Paracetamol ${strength || '500mg'} Tablets`;
-      maker = 'Emzor Pharmaceutical Industries Ltd';
-      if (!regNo) regNo = '04-1234';
+      prodName = `Paracetamol ${strength || ''} Tablets`.replace(/\s+/g, ' ').trim();
     } else if (/amoxicillin/i.test(clean)) {
       activeIng = 'Amoxicillin Trihydrate';
-      brand = 'Beecham';
-      prodName = 'Amoxicillin 500mg';
-      maker = 'GlaxoSmithKline Nigeria Plc';
-      if (!regNo) regNo = '04-5678';
+      prodName = `Amoxicillin ${strength || ''}`.trim();
     }
-  } else if (/semovita|wheat|flour|golden\s*penny/i.test(clean)) {
+    if (/\bemzor\b/i.test(clean)) {
+      brand = 'Emzor';
+      maker = 'Emzor Pharmaceutical Industries Ltd';
+    } else if (/\bbeecham\b/i.test(clean)) {
+      brand = 'Beecham';
+      maker = 'GlaxoSmithKline Nigeria Plc';
+    }
+  } else if (/golden\s*penny|semovita/i.test(clean)) {
     category = 'food';
-    brand = 'Golden Penny';
-    prodName = 'Semovita (Fortified Wheat Flour)';
-    maker = 'Flour Mills of Nigeria Plc';
-    if (!regNo) regNo = 'A0-1234';
-  } else if (/milk|peak/i.test(clean)) {
+    if (/golden\s*penny/i.test(clean)) brand = 'Golden Penny';
+    if (/semovita/i.test(clean)) prodName = 'Semovita (Fortified Wheat Flour)';
+    if (/flour\s*mills/i.test(clean)) maker = 'Flour Mills of Nigeria Plc';
+  } else if (/\bpeak\b.*milk|milk.*\bpeak\b/i.test(clean)) {
     category = 'food';
     brand = 'Peak';
     prodName = 'Full Cream Evaporated Milk';
-    maker = 'FrieslandCampina WAMCO Nigeria PLC';
-    if (!regNo) regNo = '01-0023';
-  } else if (/tomato|gino/i.test(clean)) {
+  } else if (/\bgino\b/i.test(clean)) {
     category = 'food';
     brand = 'Gino';
-    prodName = 'Tomato Paste 70g Sachet';
-    maker = 'Watanmal Group Nigeria Ltd';
-    if (!regNo) regNo = '02-4411';
-  } else {
-    // Default fallback line assignment if not matched
-    if (lines.length > 0 && lines[0]) brand = lines[0];
-    if (lines.length > 1 && lines[1]) prodName = lines[1];
-    if (lines.length > 2 && lines[2]) maker = lines[2];
+    if (/tomato/i.test(clean)) prodName = 'Tomato Paste';
+  }
+
+  // Fallback line extraction only when specific known tokens weren't matched
+  if (!brand && lines.length > 0 && lines[0]) {
+    brand = lines[0];
+  }
+  if (!prodName && lines.length > 1 && lines[1]) {
+    prodName = lines[1];
+  }
+  if (!maker && lines.length > 2 && lines[2]) {
+    maker = lines[2];
   }
 
   return {
-    registrationNumber: regNo || 'A0-1234',
-    brandName: brand || 'Golden Penny',
-    productName: prodName || 'Semovita (Fortified Wheat Flour)',
-    manufacturer: maker || 'Flour Mills of Nigeria Plc',
-    batchNumber: batch || 'B2026-01',
-    expiryDate: expiry || '12/2027',
+    registrationNumber: regNo,
+    brandName: brand,
+    productName: prodName,
+    manufacturer: maker,
+    batchNumber: batch,
+    manufactureDate: '',
+    expiryDate: expiry,
     activeIngredients: activeIng,
     strength,
+    dosageForm: '',
+    printedDirections: '',
+    barcodeData: '',
     category,
   };
 }
