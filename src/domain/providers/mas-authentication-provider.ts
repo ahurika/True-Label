@@ -183,7 +183,7 @@ export class NafdacMasAuthenticationProvider implements IPackAuthenticationProvi
         providerId: this.id,
         providerName: this.name,
         status: 'unsupported_provider',
-        codeSubmitted: process.env.NODE_ENV === 'production' ? '[PROTECTED_PIN]' : code,
+        codeSubmitted: '[PROTECTED_PIN]',
         message: `Mobile Authentication Service (MAS) scratch codes apply exclusively to registered medicines. The category '${query.category}' does not use NAFDAC MAS authentication.`,
         authenticatingEntity: 'NAFDAC MAS (Medicines Only)',
         checkedAt,
@@ -262,7 +262,7 @@ export class NafdacMasAuthenticationProvider implements IPackAuthenticationProvi
         providerId: this.id,
         providerName: `${this.name} (${providerInfo.name})`,
         status: 'provider_unknown',
-        codeSubmitted: process.env.NODE_ENV === 'production' ? '[PROTECTED_PIN]' : code,
+        codeSubmitted: '[PROTECTED_PIN]',
         shortcode: undefined,
         message: msg,
         authenticatingEntity: providerInfo.name,
@@ -292,7 +292,7 @@ export class NafdacMasAuthenticationProvider implements IPackAuthenticationProvi
       providerId: this.id,
       providerName: `${this.name} (${providerInfo.name})`,
       status: 'unsupported_provider',
-      codeSubmitted: process.env.NODE_ENV === 'production' ? '[PROTECTED_PIN]' : code,
+      codeSubmitted: '[PROTECTED_PIN]',
       shortcode: providerInfo.shortcode,
       message: `TrueLabel cannot check this scratch PIN directly because no authorised provider integration is available. To check it, send the PIN by SMS to ${providerInfo.shortcode} yourself. TrueLabel does not automatically authenticate this scratch PIN.`,
       authenticatingEntity: `Manual Carrier SMS (${providerInfo.shortcode})`,
@@ -311,3 +311,5 @@ export class NafdacMasAuthenticationProvider implements IPackAuthenticationProvi
     };
   }
 }
+
+export { NafdacMasAuthenticationProvider as MASAuthenticationAdapter };

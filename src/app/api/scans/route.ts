@@ -105,6 +105,8 @@ Extract printed pack text accurately and output strictly valid JSON matching the
   "productName": "Product title printed on pack",
   "registrationNumber": "Official NAFDAC number e.g. 04-0123, A1-1234",
   "manufacturer": "Manufacturer name",
+  "applicant": "Registration holder or applicant company if different from manufacturer",
+  "countryOfManufacture": "Country of manufacture printed on pack (e.g. Nigeria, India)",
   "batchNumber": "Batch or lot code",
   "manufactureDate": "MFG date string",
   "expiryDate": "EXP date string",

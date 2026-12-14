@@ -80,6 +80,7 @@ export default function EnterDetailsPage() {
 
     try {
       const isNameSearch = !trimmedRegNo;
+      const currentSession = getPackSession();
 
       // Update session with entered data
       setPackSession({
@@ -105,17 +106,24 @@ export default function EnterDetailsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          scanId: currentSession.scanId,
           registrationNumber: trimmedRegNo,
           isNumberConfirmedByUser: Boolean(trimmedRegNo),
           brand: trimmedBrand,
           productName: trimmedProduct,
           manufacturer: trimmedManufacturer,
+          applicant: currentSession.applicant || undefined,
+          activeIngredients: currentSession.activeIngredients || undefined,
+          dosageForm: currentSession.dosageForm || undefined,
+          countryOfManufacture: currentSession.countryOfManufacture || undefined,
           isIdentityConfirmedByUser: Boolean(trimmedProduct || trimmedBrand),
           category,
           medicineStrength: trimmedStrength,
           isStrengthConfirmedByUser: Boolean(trimmedStrength),
           batchNumber: trimmedBatch,
+          manufactureDate: currentSession.manufactureDate || undefined,
           expiryDate: trimmedExpiry,
+          serialNumber: currentSession.serialNumber || undefined,
           barcodeData: barcodeData.trim(),
           authenticationCode: category === 'medicine' ? trimmedScratch : undefined,
           masProvider: category === 'medicine' && masProvider !== 'unknown' ? masProvider : undefined,

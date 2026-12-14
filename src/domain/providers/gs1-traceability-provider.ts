@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ============================================================================
  * TRUELABEL DOMAIN: GS1 TRACEABILITY & DATAMATRIX PROVIDER
  * Handles parsing, validation and resolution of GS1 DataMatrix and barcodes.
@@ -6,11 +6,27 @@
  * ============================================================================
  */
 
+import { z } from 'zod';
 import {
   ITraceabilityProvider,
   TraceabilityQuery,
   TraceabilityProviderResult,
 } from './types';
+import {
+  CACHE_TTL_SECONDS,
+  fetchWithRetry,
+  getCachedVerification,
+  setCachedVerification,
+} from '@/lib/server/verification-cache';
+
+const Gs1PartnerResponseSchema = z.object({
+  isTraceable: z.boolean().optional(),
+  gtinRegistered: z.boolean().optional(),
+  productName: z.string().optional(),
+  brandOwner: z.string().optional(),
+  countryOfOrigin: z.string().optional(),
+  message: z.string().optional(),
+});
 
 /**
  * Calculates GS1 Modulo-10 check digit for GTIN-8, GTIN-12, GTIN-13, and GTIN-14.
@@ -142,6 +158,16 @@ export class Gs1TraceabilityProvider implements ITraceabilityProvider {
   readonly id = 'provider-gs1-traceability';
   readonly name = 'GS1 Nigeria Traceability & NAFDAC Scan2Verify';
 
+  private baseUrl?: string;
+  private apiKey?: string;
+  private customFetcher?: typeof fetch;
+
+  constructor(options?: { baseUrl?: string; apiKey?: string; fetcher?: typeof fetch }) {
+    this.baseUrl = options?.baseUrl || process.env.GS1_NIGERIA_TRACEABILITY_URL?.trim();
+    this.apiKey = options?.apiKey || process.env.GS1_NIGERIA_API_KEY?.trim();
+    this.customFetcher = options?.fetcher;
+  }
+
 
   async resolveTraceability(query: TraceabilityQuery): Promise<TraceabilityProviderResult> {
     const startTime = Date.now();
@@ -193,9 +219,110 @@ export class Gs1TraceabilityProvider implements ITraceabilityProvider {
 
     const normGtin = gtinValidation.normalized!;
 
-    // No authorised, documented GS1 Nigeria / NAFDAC TIS resolver is available to TrueLabel.
-    // Only local structural parsing is performed. A live resolver must be added only after
-    // written GS1 Nigeria onboarding, documentation and credentials are obtained.
+    // Only query external GS1 traceability resolver when BOTH authorized endpoint URL
+    // and partner API credentials are explicitly configured (gs1ng.org exposes no public lookup API).
+    if (this.baseUrl && this.apiKey) {
+      const cacheKey = `tl:gs1:${normGtin}:${parsedBatch || ''}:${parsedSerial || ''}`;
+      const cached = await getCachedVerification<TraceabilityProviderResult>(cacheKey);
+      if (cached.hit && cached.value) {
+        return { ...cached.value, latencyMs: Date.now() - startTime };
+      }
+
+      try {
+        const endpoint = `${this.baseUrl.replace(/\/+$/, '')}/v1/verify`;
+        const init: RequestInit = {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify({
+            gtin: normGtin,
+            serialNumber: parsedSerial,
+            batchNumber: parsedBatch,
+          }),
+        };
+
+        const res = this.customFetcher
+          ? await this.customFetcher(endpoint, init)
+          : await fetchWithRetry(endpoint, init, { timeoutMs: 4500, maxRetries: 1 });
+
+        if (!res.ok) {
+          return {
+            providerId: this.id,
+            providerName: this.name,
+            status: 'unavailable',
+            parsedData: {
+              gtin: normGtin,
+              batchNumber: parsedBatch,
+              expiryDate: parsedExpiry,
+              serialNumber: parsedSerial,
+            },
+            checkedAt,
+            latencyMs: Date.now() - startTime,
+            errorMessage: `GS1 traceability service returned HTTP ${res.status}`,
+          };
+        }
+
+        const parsed = Gs1PartnerResponseSchema.safeParse(await res.json());
+        if (!parsed.success) {
+          return {
+            providerId: this.id,
+            providerName: this.name,
+            status: 'unavailable',
+            parsedData: {
+              gtin: normGtin,
+              batchNumber: parsedBatch,
+              expiryDate: parsedExpiry,
+              serialNumber: parsedSerial,
+            },
+            checkedAt,
+            latencyMs: Date.now() - startTime,
+            errorMessage: 'Malformed response from GS1 traceability service',
+          };
+        }
+
+        const d = parsed.data;
+        const resolved: TraceabilityProviderResult = {
+          providerId: this.id,
+          providerName: this.name,
+          status: d.isTraceable
+            ? 'verified_traceable'
+            : d.gtinRegistered
+              ? 'gtin_registered'
+              : 'unregistered_gtin',
+          parsedData: {
+            gtin: normGtin,
+            batchNumber: parsedBatch,
+            expiryDate: parsedExpiry,
+            serialNumber: parsedSerial,
+          },
+          productName: d.productName,
+          brandOwner: d.brandOwner,
+          countryOfOrigin: d.countryOfOrigin,
+          message: d.message,
+          checkedAt,
+          latencyMs: Date.now() - startTime,
+        };
+        await setCachedVerification(cacheKey, resolved, CACHE_TTL_SECONDS.REGISTRY_POSITIVE);
+        return resolved;
+      } catch {
+        return {
+          providerId: this.id,
+          providerName: this.name,
+          status: 'unavailable',
+          parsedData: {
+            gtin: normGtin,
+            batchNumber: parsedBatch,
+            expiryDate: parsedExpiry,
+            serialNumber: parsedSerial,
+          },
+          checkedAt,
+          latencyMs: Date.now() - startTime,
+          errorMessage: 'GS1 Traceability service timed out or could not be reached.',
+        };
+      }
+    }
 
     // Local structural resolution (offline/local parsing)
     // Prefix 615 designates GS1 Nigeria allocation, but does not prove enterprise membership or registration without resolver.
@@ -221,3 +348,5 @@ export class Gs1TraceabilityProvider implements ITraceabilityProvider {
     };
   }
 }
+
+export { Gs1TraceabilityProvider as GS1VerificationAdapter };

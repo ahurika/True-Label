@@ -75,10 +75,15 @@ export default function ReadingPackPage() {
         const brand = ext.brandName || '';
         const productName = ext.productName || ext.brandName || '';
         const manufacturer = ext.manufacturer || '';
+        const applicant = ext.applicant || '';
+        const countryOfManufacture = ext.countryOfManufacture || '';
         const category = ext.category || 'other';
         const medicineStrength = ext.strength || '';
         const batchNumber = ext.batchNumber || '';
+        const manufactureDate = ext.manufactureDate || '';
         const expiryDate = ext.expiryDate || '';
+        const dosageForm = ext.dosageForm || '';
+        const activeIngredients = ext.activeIngredients || '';
         const serialNumber = ext.serialNumber || '';
         const barcodeData = ext.barcodeData || session.barcodeData || '';
 
@@ -104,13 +109,15 @@ export default function ReadingPackPage() {
           brand,
           productName,
           manufacturer,
+          applicant,
+          countryOfManufacture,
           batchNumber,
-          manufactureDate: ext.manufactureDate || '',
+          manufactureDate,
           expiryDate,
           category,
           medicineStrength,
-          dosageForm: ext.dosageForm || '',
-          activeIngredients: ext.activeIngredients || '',
+          dosageForm,
+          activeIngredients,
           directions: ext.printedDirections || '',
           hasActiveScan: true,
           isManuallyEntered: false,
@@ -129,19 +136,26 @@ export default function ReadingPackPage() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              scanId: scanData.scanId,
               registrationNumber: regNo,
               isNumberConfirmedByUser: Boolean(regNo),
               brand,
               productName,
               manufacturer,
+              applicant,
+              activeIngredients,
+              dosageForm,
+              countryOfManufacture,
               isIdentityConfirmedByUser: true,
               category,
               medicineStrength,
               isStrengthConfirmedByUser: Boolean(medicineStrength),
               batchNumber,
+              manufactureDate,
               expiryDate,
+              serialNumber,
               barcodeData,
-              packText: [brand, productName, manufacturer, ext.printedDirections, serialNumber]
+              packText: [brand, productName, manufacturer, applicant, ext.printedDirections, serialNumber]
                 .filter(Boolean)
                 .join(' '),
               allowAutomatedScan: true,

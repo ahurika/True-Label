@@ -9,6 +9,8 @@ export interface PackSessionData {
   brand: string;
   productName: string;
   manufacturer: string;
+  applicant?: string;
+  countryOfManufacture?: string;
   batchNumber: string;
   manufactureDate?: string;
   expiryDate: string;
@@ -42,6 +44,8 @@ export const EMPTY_PACK_SESSION: PackSessionData = {
   brand: '',
   productName: '',
   manufacturer: '',
+  applicant: '',
+  countryOfManufacture: '',
   batchNumber: '',
   manufactureDate: '',
   expiryDate: '',

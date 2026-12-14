@@ -48,6 +48,7 @@ export const EXACT_APPROVED_NAFDAC_DOMAINS = new Set([
   'www.nafdac.gov.ng',
   'greenbook.nafdac.gov.ng',
   'napams.nafdac.gov.ng',
+  'services.nafdac.gov.ng',
 ]);
 
 /**

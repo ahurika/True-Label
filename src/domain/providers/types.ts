@@ -33,10 +33,14 @@ export interface VerifiedProductRecord {
   isExpired?: boolean;
   dosageForm?: string;
   activeIngredients?: string;
+  strength?: string;
+  countryOfManufacture?: string;
   sourceId: string;
   sourceName: string;
   sourceUrl?: string;
   retrievedAt: string;
+  verifiedAt?: string;
+  verifiedBy?: string;
   evidenceClassification: EvidenceClassification;
   isOfficialSource: boolean;
   fieldProvenance: Record<string, string>;
@@ -65,6 +69,8 @@ export interface RegistrationProviderResult {
   checkedAt: string;
   latencyMs: number;
   sourceCoverage: 'complete' | 'partial' | 'none';
+  cached?: boolean;
+  cacheExpiresAt?: string;
   errorMessage?: string;
 }
 
@@ -91,6 +97,8 @@ export interface BatchVerificationResult {
   recallNotice?: string;
   checkedAt: string;
   latencyMs: number;
+  cached?: boolean;
+  cacheExpiresAt?: string;
   errorMessage?: string;
 }
 
@@ -185,6 +193,8 @@ export interface SafetyAlertProviderResult {
   indexFreshnessDate: string;
   checkedAt: string;
   latencyMs: number;
+  cached?: boolean;
+  cacheExpiresAt?: string;
   errorMessage?: string;
 }
 
@@ -225,6 +235,8 @@ export interface TraceabilityProviderResult {
   message?: string;
   checkedAt: string;
   latencyMs: number;
+  cached?: boolean;
+  cacheExpiresAt?: string;
   errorMessage?: string;
 }
 
@@ -283,6 +295,7 @@ export interface ITraceabilityProvider {
 export interface AggregatedVerificationEvidence {
   registrationResult?: RegistrationProviderResult;
   alertResult?: SafetyAlertProviderResult;
+  additionalRegistrationResults?: RegistrationProviderResult[];
   batchResult?: BatchVerificationResult;
   authenticationResult?: PackAuthenticationResult;
   traceabilityResult?: TraceabilityProviderResult;

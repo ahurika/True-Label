@@ -7,6 +7,69 @@ import { Button, NumberPlate, SpecRow, Surface } from '@/components/ui';
 import { VerdictSlip } from '@/components/verdict';
 import { FlagIcon } from '@/components/icons';
 import { getPackSession, resetPackSession, PackSessionData } from '@/lib/session/pack-store';
+import type { StructuredVerificationSummary } from '@/domain/verification/result-mapper';
+
+function formatRegistrationLabel(status: StructuredVerificationSummary['registrationStatus']): string {
+  switch (status) {
+    case 'REGISTERED':
+      return 'Registered product record matched';
+    case 'REGISTRATION_MISMATCH':
+      return 'Registration mismatch — details conflict';
+    case 'EXPIRED_REGISTRATION':
+      return 'Expired registration in official records';
+    case 'NOT_FOUND':
+      return 'Product not found in checked sources';
+    case 'SOURCE_UNAVAILABLE':
+      return 'Official registration lookup unavailable';
+    case 'INSUFFICIENT_INFORMATION':
+      return 'Insufficient pack information';
+  }
+}
+
+function formatAuthenticityLabel(status: StructuredVerificationSummary['authenticityStatus']): string {
+  switch (status) {
+    case 'AUTHENTICITY_CONFIRMED':
+      return 'Product authentication confirmed';
+    case 'SUSPICIOUS':
+      return 'Suspicious — requires further investigation';
+    case 'AUTHENTICITY_UNCONFIRMED':
+      return 'Physical authenticity unconfirmed';
+  }
+}
+
+function formatConsistencyBadge(status: 'match' | 'mismatch' | 'missing' | 'not_applicable'): {
+  text: string;
+  color: string;
+  bg: string;
+} {
+  switch (status) {
+    case 'match':
+      return { text: 'Matches record', color: '#1e293b', bg: '#f1f5f9' };
+    case 'mismatch':
+      return { text: 'Conflict / mismatch', color: '#991b1b', bg: '#fef2f2' };
+    case 'missing':
+      return { text: 'Not on scan', color: '#854d0e', bg: '#fefce8' };
+    default:
+      return { text: 'Checked', color: '#475569', bg: '#f8fafc' };
+  }
+}
+
+function formatSourceStatus(status: string): string {
+  switch (status) {
+    case 'available':
+      return 'Checked live';
+    case 'cached':
+      return 'Checked (cached)';
+    case 'not_configured':
+      return 'Not connected';
+    case 'rate_limited':
+      return 'Rate limit reached';
+    case 'timeout':
+      return 'Timed out';
+    default:
+      return 'Temporarily unavailable';
+  }
+}
 
 /**
  * Screen D01: The Available Evidence (PRD v4.0 & Consumer Overhaul)
@@ -89,6 +152,13 @@ export default function ResultPage() {
     verdictCode === 'registration_verified' ||
     verdictCode === 'authentication_confirmed';
 
+  // Structured backend verification state (keeps registration separate from authenticity)
+  const structured = (result as { structured?: StructuredVerificationSummary }).structured;
+  const regStateLabel = structured ? formatRegistrationLabel(structured.registrationStatus) : null;
+  const authStateLabel = structured ? formatAuthenticityLabel(structured.authenticityStatus) : null;
+  const authIsConfirmed = structured?.authenticityStatus === 'AUTHENTICITY_CONFIRMED';
+  const authIsSuspicious = structured?.authenticityStatus === 'SUSPICIOUS';
+
   // Locally parsed GS1 barcode fields (structural parse only, never traceability proof)
   const traceParsed = (
     result as {
@@ -156,6 +226,65 @@ export default function ResultPage() {
         {/* Confirmed / Scanned Registration Number Plate */}
         <NumberPlate value={pack.registrationNumber || 'NO NUMBER PROVIDED'} />
 
+        {/* Separate Official Registration vs Independent Authenticity Status */}
+        {structured && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">Registration vs. Physical Authenticity</div>
+            <div className="tl-stack-tight" style={{ fontSize: '14px', lineHeight: '1.5' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  backgroundColor:
+                    structured.registrationStatus === 'REGISTRATION_MISMATCH' ||
+                    structured.registrationStatus === 'EXPIRED_REGISTRATION'
+                      ? '#fef2f2'
+                      : '#f8fafc',
+                  border: '1px solid var(--tl-color-border-subtle, #cbd5e1)',
+                }}
+              >
+                <span className="tl-text-muted">Official registration</span>
+                <strong style={{ color: '#0f172a', textAlign: 'right' }}>{regStateLabel}</strong>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: authIsConfirmed
+                    ? '#ecfdf5'
+                    : authIsSuspicious
+                      ? '#fef2f2'
+                      : '#f1f5f9',
+                  border: '1px solid var(--tl-color-border-subtle, #cbd5e1)',
+                }}
+              >
+                <span className="tl-text-muted">Physical authenticity</span>
+                <strong
+                  style={{
+                    color: authIsConfirmed ? '#166534' : authIsSuspicious ? '#991b1b' : '#334155',
+                    textAlign: 'right',
+                  }}
+                >
+                  {authStateLabel}
+                </strong>
+              </div>
+              {!authIsConfirmed && (
+                <div className="tl-caption tl-text-muted">
+                  Official NAFDAC registration confirms the product record exists. It does not prove physical contents inside this pack are authentic without an authorized pack-level authentication check.
+                </div>
+              )}
+            </div>
+          </Surface>
+        )}
+
         {/* Consumer-Friendly Plain Language Evidence Summary */}
         <Surface>
           <div className="tl-label-bold tl-mb-1">Verification Summary</div>
@@ -221,12 +350,81 @@ export default function ResultPage() {
           {pack.brand && <SpecRow term="Brand" value={pack.brand} />}
           {pack.productName && <SpecRow term="Product name" value={pack.productName} />}
           {pack.manufacturer && <SpecRow term="Manufacturer" value={pack.manufacturer} />}
+          {pack.applicant && <SpecRow term="Applicant / Holder" value={pack.applicant} />}
           {pack.category && <SpecRow term="Category" value={pack.category.toUpperCase()} />}
+          {pack.activeIngredients && <SpecRow term="Active ingredients" value={pack.activeIngredients} />}
+          {pack.dosageForm && <SpecRow term="Dosage form" value={pack.dosageForm} />}
+          {pack.medicineStrength && <SpecRow term="Strength" value={pack.medicineStrength} />}
+          {pack.countryOfManufacture && (
+            <SpecRow term="Country of manufacture" value={pack.countryOfManufacture} />
+          )}
           {pack.batchNumber && <SpecRow term="Batch / code" value={pack.batchNumber} />}
           {pack.serialNumber && <SpecRow term="Serial number" value={pack.serialNumber} />}
           {pack.expiryDate && <SpecRow term="Expiry date" value={pack.expiryDate} />}
-          {pack.medicineStrength && <SpecRow term="Strength" value={pack.medicineStrength} />}
         </Surface>
+
+        {/* Packaging Consistency Comparison */}
+        {structured && structured.consistencyChecks.length > 0 && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">Packaging Consistency Check</div>
+            <div className="tl-stack-tight" style={{ fontSize: '13px', lineHeight: '1.45' }}>
+              {structured.consistencyChecks.map((item, idx) => {
+                const badge = formatConsistencyBadge(item.status);
+                return (
+                  <div
+                    key={`${item.field}-${idx}`}
+                    style={{
+                      padding: '8px 0',
+                      borderBottom:
+                        idx < structured.consistencyChecks.length - 1
+                          ? '1px solid var(--tl-color-border-subtle, #e2e8f0)'
+                          : 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginBottom: '2px',
+                      }}
+                    >
+                      <strong>{item.label}</strong>
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          color: badge.color,
+                          backgroundColor: badge.bg,
+                        }}
+                      >
+                        {badge.text}
+                      </span>
+                    </div>
+                    <div className="tl-text-muted">{item.detail}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </Surface>
+        )}
+
+        {/* Batch & Expiry Observations */}
+        {structured && structured.batchExpiryObservation.observations.length > 0 && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">Batch &amp; Expiry Observations</div>
+            <div className="tl-stack-tight" style={{ fontSize: '13px', lineHeight: '1.45' }}>
+              {structured.batchExpiryObservation.observations.map((obs, idx) => (
+                <div key={idx} className="tl-text-muted">
+                  • {obs}
+                </div>
+              ))}
+            </div>
+          </Surface>
+        )}
 
         {/* Reference Record Found Card (helpful for name-only missing-number or regNo-only checks) */}
         {result.registryRecord &&
@@ -385,9 +583,40 @@ export default function ResultPage() {
           </div>
         )}
 
+        {/* Sources Consulted & Last Verification Timestamp */}
+        {structured && structured.sourcesConsulted.length > 0 && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">Sources Consulted</div>
+            <div className="tl-stack-tight" style={{ fontSize: '13px', lineHeight: '1.45' }}>
+              {structured.sourcesConsulted.map((src, idx) => (
+                <div
+                  key={`${src.sourceId}-${idx}`}
+                  style={{
+                    padding: '6px 0',
+                    borderBottom:
+                      idx < structured.sourcesConsulted.length - 1
+                        ? '1px solid var(--tl-color-border-subtle, #e2e8f0)'
+                        : 'none',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <strong>{src.sourceName}</strong>
+                    <span className="tl-text-muted">{formatSourceStatus(src.availabilityStatus)}</span>
+                  </div>
+                  <div className="tl-caption tl-text-muted">
+                    Checked {new Date(src.checkedAt).toLocaleString()}
+                    {src.recordReference ? ` · Ref: ${src.recordReference}` : ''}
+                    {src.errorMessage ? ` · ${src.errorMessage}` : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Surface>
+        )}
+
         {/* Honest Official Source Reference */}
         <div className="tl-caption tl-text-muted" style={{ textAlign: 'center', margin: '8px 0' }}>
-          Checked against available official NAFDAC registration records and public safety alerts.
+          Checked automatically inside TrueLabel against available official NAFDAC records and public safety alerts.
         </div>
 
         {/* Exactly Two Primary Footer Actions */}
