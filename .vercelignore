@@ -1,0 +1,13 @@
+# Security: Never upload local environment files or Vercel metadata via CLI deploys
+.env
+.env.*
+!.env.example
+.env.local
+.vercel
+node_modules
+.next
+coverage
+playwright-report
+test-results
+*.log
+*.tsbuildinfo
