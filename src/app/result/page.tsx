@@ -8,6 +8,7 @@ import { VerdictSlip } from '@/components/verdict';
 import { FlagIcon } from '@/components/icons';
 import { getPackSession, resetPackSession, PackSessionData } from '@/lib/session/pack-store';
 import type { StructuredVerificationSummary } from '@/domain/verification/result-mapper';
+import type { VerifiedProductRecord } from '@/domain/providers/types';
 
 function formatRegistrationLabel(status: StructuredVerificationSummary['registrationStatus']): string {
   switch (status) {
@@ -154,6 +155,22 @@ export default function ResultPage() {
 
   // Structured backend verification state (keeps registration separate from authenticity)
   const structured = (result as { structured?: StructuredVerificationSummary }).structured;
+  const officialRecord = (
+    result as {
+      evidence?: {
+        registrationResult?: { record?: VerifiedProductRecord };
+      };
+    }
+  ).evidence?.registrationResult?.record;
+  const displayRecord = officialRecord || result.registryRecord;
+  const effectiveCategory =
+    pack.category && pack.category !== 'other'
+      ? pack.category
+      : displayRecord?.category || pack.category || 'other';
+  const isNrnOnlyLookup = Boolean(
+    pack.registrationNumber && !pack.productName && !pack.brand && !pack.manufacturer
+  );
+
   const regStateLabel = structured ? formatRegistrationLabel(structured.registrationStatus) : null;
   const authStateLabel = structured ? formatAuthenticityLabel(structured.authenticityStatus) : null;
   const authIsConfirmed = structured?.authenticityStatus === 'AUTHENTICITY_CONFIRMED';
@@ -320,7 +337,68 @@ export default function ResultPage() {
           </div>
         </Surface>
 
-        {/* Product Information */}
+        {/* Official NAFDAC Product Record (Retrieved Automatically from NAFDAC Number / Registry) */}
+        {displayRecord && (
+          <Surface>
+            <div className="tl-label-bold tl-mb-1">
+              {verdictCode === 'could_not_verify' && !pack.registrationNumber
+                ? 'Possible matching official record found'
+                : 'Official NAFDAC Product Record'}
+            </div>
+            <SpecRow term="Product name" value={displayRecord.productName} />
+            {displayRecord.brand && <SpecRow term="Brand" value={displayRecord.brand} />}
+            <SpecRow term="NAFDAC number" value={displayRecord.registrationNumber} />
+            {(officialRecord?.applicant || displayRecord.manufacturer) && (
+              <SpecRow
+                term="Manufacturer / Holder"
+                value={officialRecord?.applicant || displayRecord.manufacturer || ''}
+              />
+            )}
+            <SpecRow
+              term="Registration status"
+              value={
+                displayRecord.status === 'active'
+                  ? 'Active'
+                  : displayRecord.status === 'inactive'
+                    ? 'Inactive or Expired'
+                    : 'Status unspecified'
+              }
+            />
+            {displayRecord.category && (
+              <SpecRow term="Category" value={displayRecord.category.toUpperCase()} />
+            )}
+            {officialRecord?.activeIngredients && (
+              <SpecRow term="Active ingredients" value={officialRecord.activeIngredients} />
+            )}
+            {officialRecord?.dosageForm && (
+              <SpecRow term="Dosage form" value={officialRecord.dosageForm} />
+            )}
+            {officialRecord?.strength && (
+              <SpecRow term="Strength" value={officialRecord.strength} />
+            )}
+            {officialRecord?.fieldProvenance?.approvalDate && (
+              <SpecRow term="Approval date" value={officialRecord.fieldProvenance.approvalDate} />
+            )}
+            {displayRecord.registeredUntil && (
+              <SpecRow term="Registration expiry" value={displayRecord.registeredUntil} />
+            )}
+            {displayRecord.sourceName && (
+              <SpecRow term="Official source" value={displayRecord.sourceName} />
+            )}
+            {isNrnOnlyLookup && isPositive && (
+              <p className="tl-caption tl-text-muted tl-mt-1">
+                This NAFDAC number is registered to the product above. Compare the product name, strength, and manufacturer printed on your physical pack against these details. A matching registration number does not verify physical contents inside the pack.
+              </p>
+            )}
+            {verdictCode === 'could_not_verify' && !pack.registrationNumber && (
+              <p className="tl-caption tl-text-muted tl-mt-1">
+                Compare the NAFDAC registration number above against what is physically printed on your pack, then tap &ldquo;Edit details&rdquo; to enter the printed number.
+              </p>
+            )}
+          </Surface>
+        )}
+
+        {/* Product Information Submitted / Scanned */}
         <Surface>
           <div
             style={{
@@ -330,7 +408,7 @@ export default function ResultPage() {
               marginBottom: '8px',
             }}
           >
-            <div className="tl-label-bold">Product Information</div>
+            <div className="tl-label-bold">Submitted / Scanned Pack Details</div>
             <button
               onClick={handleEditDetails}
               type="button"
@@ -351,7 +429,7 @@ export default function ResultPage() {
           {pack.productName && <SpecRow term="Product name" value={pack.productName} />}
           {pack.manufacturer && <SpecRow term="Manufacturer" value={pack.manufacturer} />}
           {pack.applicant && <SpecRow term="Applicant / Holder" value={pack.applicant} />}
-          {pack.category && <SpecRow term="Category" value={pack.category.toUpperCase()} />}
+          {effectiveCategory && <SpecRow term="Category" value={effectiveCategory.toUpperCase()} />}
           {pack.activeIngredients && <SpecRow term="Active ingredients" value={pack.activeIngredients} />}
           {pack.dosageForm && <SpecRow term="Dosage form" value={pack.dosageForm} />}
           {pack.medicineStrength && <SpecRow term="Strength" value={pack.medicineStrength} />}
@@ -361,6 +439,11 @@ export default function ResultPage() {
           {pack.batchNumber && <SpecRow term="Batch / code" value={pack.batchNumber} />}
           {pack.serialNumber && <SpecRow term="Serial number" value={pack.serialNumber} />}
           {pack.expiryDate && <SpecRow term="Expiry date" value={pack.expiryDate} />}
+          {isNrnOnlyLookup && (
+            <p className="tl-caption tl-text-muted tl-mt-1">
+              You searched using only the NAFDAC number. Compare your pack against the Official NAFDAC Product Record above.
+            </p>
+          )}
         </Surface>
 
         {/* Packaging Consistency Comparison */}
@@ -426,36 +509,6 @@ export default function ResultPage() {
           </Surface>
         )}
 
-        {/* Reference Record Found Card (helpful for name-only missing-number or regNo-only checks) */}
-        {result.registryRecord &&
-          ((verdictCode === 'could_not_verify' &&
-            (!pack.registrationNumber || result.reasonCode === 'UNCONFIRMED_CRITICAL_FIELD_MISSING')) ||
-            (isPositive && !pack.productName && !pack.brand)) && (
-            <Surface>
-              <div className="tl-label-bold tl-mb-1">
-                {verdictCode === 'could_not_verify'
-                  ? 'Possible matching reference record found'
-                  : 'Official record details'}
-              </div>
-              <SpecRow
-                term="NAFDAC number on record"
-                value={result.registryRecord.registrationNumber}
-              />
-              {result.registryRecord.brand && (
-                <SpecRow term="Brand" value={result.registryRecord.brand} />
-              )}
-              <SpecRow term="Product name" value={result.registryRecord.productName} />
-              {result.registryRecord.manufacturer && (
-                <SpecRow term="Manufacturer" value={result.registryRecord.manufacturer} />
-              )}
-              {verdictCode === 'could_not_verify' && (
-                <p className="tl-caption tl-text-muted tl-mt-1">
-                  Compare the NAFDAC registration number above against what is physically printed on your pack, then tap &ldquo;Edit details&rdquo; to enter the printed number.
-                </p>
-              )}
-            </Surface>
-          )}
-
         {/* Barcode & Packaging Identifiers Card */}
         {(barcodeGtin || hasBarcodeInput) && (
           <Surface>
@@ -516,7 +569,7 @@ export default function ResultPage() {
         )}
 
         {/* Verbatim Directions & Mandatory Pharmacist Notice for Medicines */}
-        {pack.category === 'medicine' && (
+        {effectiveCategory === 'medicine' && (
           <>
             {pack.directions && (
               <Surface>

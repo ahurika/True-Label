@@ -684,4 +684,60 @@ describe('Website-Based Official Verification Adapters & Orchestrator (14 Scenar
     expect(masRes.codeSubmitted).toBe('[PROTECTED_PIN]');
     expect(masRes.codeSubmitted).not.toContain('998811223344');
   });
+
+  it('16. NRN-only lookup (without productName, brand, or manufacturer) retrieves full official product details without claiming pack is original', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const gb = new NafdacGreenbookProvider({
+      fetcher: vi.fn(async () =>
+        jsonResponse({
+          data: [
+            {
+              product_id: 5863,
+              product_name: 'EMZOR PARACETAMOL',
+              NAFDAC: '04-0411',
+              strength: '500 mg',
+              approval_date: '2023-03-28',
+              expiry_date: '2028-03-27',
+              status: 'Active',
+              ingredient: { ingredient_name: 'Paracetamol' },
+              form: { name: 'Tablet' },
+              applicant: { name: 'Emzor Pharmaceutical Industries Limited' },
+              product_category: { name: 'Drugs' },
+            },
+          ],
+        })
+      ) as unknown as typeof fetch,
+    });
+
+    const orchestrator = new VerificationOrchestrator({
+      registrationProviders: [gb],
+      alertProvider: makeNoAlertProvider(),
+    });
+
+    const out = await orchestrator.verify(
+      {
+        registrationNumber: '04-0411',
+        isNumberConfirmedByUser: true,
+        brand: '',
+        productName: '',
+        category: 'other',
+        persistAudit: false,
+      },
+      { preferConsumerVerdicts: true, allowAutomatedScan: true }
+    );
+
+    expect(out.verdict).toBe('registration_verified');
+    expect(out.structured.registrationStatus).toBe('REGISTERED');
+    expect(out.structured.authenticityStatus).toBe('AUTHENTICITY_UNCONFIRMED');
+    expect(out.mandatoryCaveat).toBe(true);
+    expect(out.evidence.registrationResult?.record?.productName).toBe('EMZOR PARACETAMOL');
+    expect(out.evidence.registrationResult?.record?.applicant).toBe(
+      'Emzor Pharmaceutical Industries Limited'
+    );
+    expect(out.evidence.registrationResult?.record?.activeIngredients).toBe('Paracetamol');
+    expect(out.evidence.registrationResult?.record?.dosageForm).toBe('Tablet');
+    expect(out.evidence.registrationResult?.record?.strength).toBe('500 mg');
+    expect(out.explanation.toLowerCase()).not.toContain('original');
+    expect(out.explanation.toLowerCase()).not.toContain('genuine');
+  });
 });

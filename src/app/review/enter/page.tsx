@@ -9,11 +9,10 @@ import { getPackSession, setPackSession } from '@/lib/session/pack-store';
 import { ProductCategory } from '@/domain/types';
 
 /**
- * Screen C05: Enter packaging details manually (PRD v4.0 & Consumer Overhaul)
- * Allows flexible searching by product name, manufacturer/applicant, NAFDAC number,
- * batch/lot, or MAS scratch PIN.
- * No mandatory NAFDAC number gate.
- * Directly triggers verification and navigates straight to /result.
+ * Screen C05: Enter packaging details manually
+ * Supports one-field NAFDAC registration number lookup (like NAPAMS Verify Products)
+ * to retrieve official product details automatically, plus optional pack details
+ * for side-by-side comparison or name-only search.
  */
 export default function EnterDetailsPage() {
   const router = useRouter();
@@ -24,7 +23,7 @@ export default function EnterDetailsPage() {
   const [manufacturer, setManufacturer] = useState('');
   const [batch, setBatch] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
-  const [category, setCategory] = useState<ProductCategory>('medicine');
+  const [category, setCategory] = useState<ProductCategory>('other');
   const [medicineStrength, setMedicineStrength] = useState('');
   const [scratchCode, setScratchCode] = useState('');
   const [barcodeData, setBarcodeData] = useState('');
@@ -172,9 +171,9 @@ export default function EnterDetailsPage() {
           <div className="tl-caption tl-text-muted">Direct Packaging Verification</div>
 
           <div>
-            <h1 className="tl-title-1">Enter product details</h1>
+            <h1 className="tl-title-1">Look up &amp; verify product</h1>
             <p className="tl-body tl-text-muted tl-mt-1">
-              Search by product name, manufacturer, printed NAFDAC number, or scratch PIN.
+              Enter just the printed NAFDAC number to retrieve the registered product name, manufacturer, and status—or add optional pack details below to compare.
             </p>
           </div>
 
@@ -193,8 +192,46 @@ export default function EnterDetailsPage() {
           )}
 
           <FormField
-            label="Product Category"
-            hint="Select the category that matches this pack"
+            label="NAFDAC Registration Number"
+            hint="Type the number printed on your pack (e.g. 04-0411, A0-1234, 01-0812) — no company or product name needed"
+            htmlFor="regNo"
+          >
+            <RegistrationNumberInput
+              id="regNo"
+              value={regNo}
+              onChange={(e) => setRegNo(e.target.value.toUpperCase())}
+              placeholder="e.g. 04-0411"
+            />
+          </FormField>
+
+          <div>
+            <Button
+              type="submit"
+              variant="primary"
+              fullWidth
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Checking Official Records...' : 'Look Up & Verify'}
+            </Button>
+          </div>
+
+          <div
+            className="tl-caption tl-text-muted"
+            style={{
+              borderTop: '1px solid var(--tl-color-border-subtle, #e2e8f0)',
+              paddingTop: '12px',
+              marginTop: '4px',
+              fontWeight: 600,
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+            }}
+          >
+            Optional: Add pack details to compare (or search by name without a NAFDAC number)
+          </div>
+
+          <FormField
+            label="Product Category (Optional)"
+            hint="Leave on Auto-detect if you are unsure"
             htmlFor="category"
           >
             <select
@@ -204,6 +241,7 @@ export default function EnterDetailsPage() {
               className="tl-input"
               style={{ width: '100%', height: '44px', padding: '0 12px' }}
             >
+              <option value="other">Auto-detect from NAFDAC record (Recommended)</option>
               <option value="medicine">Medicine (Pharmaceuticals / Drugs)</option>
               <option value="food">Packaged Food</option>
               <option value="beverage">Beverage &amp; Drinks</option>
@@ -211,13 +249,12 @@ export default function EnterDetailsPage() {
               <option value="cosmetic">Cosmetics &amp; Skincare</option>
               <option value="toothpaste">Toothpaste &amp; Oral Hygiene</option>
               <option value="household">Household Chemical / Cleaning (Alert check only)</option>
-              <option value="other">Other Commercial Pack</option>
             </select>
           </FormField>
 
           <FormField
-            label="Product Name"
-            hint="Name of the product printed on the packaging (e.g. Paracetamol 500mg, Semovita)"
+            label="Product Name (Optional)"
+            hint="Only needed if searching without a NAFDAC number or checking for mismatch"
             htmlFor="product"
           >
             <TextInput
@@ -251,19 +288,6 @@ export default function EnterDetailsPage() {
               value={manufacturer}
               onChange={(e) => setManufacturer(e.target.value)}
               placeholder="e.g. Emzor Pharmaceutical Industries Ltd"
-            />
-          </FormField>
-
-          <FormField
-            label="NAFDAC Registration Number (Optional)"
-            hint="Printed registration number (e.g. 04-0411, A0-1234, 01-0812)"
-            htmlFor="regNo"
-          >
-            <RegistrationNumberInput
-              id="regNo"
-              value={regNo}
-              onChange={(e) => setRegNo(e.target.value.toUpperCase())}
-              placeholder="e.g. 04-0411 (leave blank if unreadable)"
             />
           </FormField>
 
