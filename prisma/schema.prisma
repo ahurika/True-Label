@@ -82,6 +82,8 @@ enum EventType {
   report_action
   dispute_submitted
   typed_number
+  official_check_opened
+  official_result_entered
   retry
   error
 }
