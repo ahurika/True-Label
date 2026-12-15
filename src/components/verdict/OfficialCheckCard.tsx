@@ -168,7 +168,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
             padding: 'var(--space-1) var(--space-2)',
             borderRadius: 'var(--radius-control)',
             border: '1px solid var(--color-border)',
-            backgroundColor: 'var(--color-surface-subtle)',
+            backgroundColor: 'var(--color-surface-sunken)',
             fontWeight: 700,
             fontSize: 'var(--text-label-bold)',
             letterSpacing: '0.04em',
@@ -209,7 +209,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              minHeight: '44px',
+              minHeight: 'var(--size-target)',
             }}
           >
             2. Open {source.shortLabel} (opens in a new tab)
@@ -218,7 +218,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
           {/* Step 3: I have the result */}
           <Button
             type="button"
-            variant={usePrimaryAction ? 'primary' : 'secondary'}
+            variant={usePrimaryAction && !sheetOpen ? 'primary' : 'secondary'}
             fullWidth
             onClick={() => setSheetOpen(true)}
             aria-expanded={sheetOpen}
@@ -255,7 +255,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                 type="button"
                 onClick={() => setSheetOpen(false)}
                 className="tl-btn tl-btn-ghost"
-                style={{ minHeight: '44px', minWidth: '44px', padding: '0 var(--space-1)' }}
+                style={{ minHeight: 'var(--size-target)', minWidth: 'var(--size-target)', padding: '0 var(--space-1)' }}
                 aria-label="Close NAFDAC result form"
               >
                 Close
@@ -292,7 +292,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                 value={registerSearched}
                 onChange={(e) => setRegisterSearched(e.target.value as OfficialRegisterId)}
                 className="tl-input"
-                style={{ width: '100%', minHeight: '44px', padding: '0 var(--space-1)' }}
+                style={{ width: '100%', minHeight: 'var(--size-target)', padding: '0 var(--space-1)' }}
               >
                 <option value="napams">NAFDAC register (NAPAMS)</option>
                 <option value="greenbook">NAFDAC Greenbook (medicines)</option>
@@ -317,7 +317,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 'var(--space-1)',
-                      minHeight: '44px',
+                      minHeight: 'var(--size-target)',
                       padding: 'var(--space-1) var(--space-2)',
                       borderRadius: 'var(--radius-control)',
                       border: '1px solid var(--color-border)',
@@ -372,7 +372,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                     value={status}
                     onChange={(e) => setStatus(e.target.value as OfficialRecordStatusInput)}
                     className="tl-input"
-                    style={{ width: '100%', minHeight: '44px', padding: '0 var(--space-1)' }}
+                    style={{ width: '100%', minHeight: 'var(--size-target)', padding: '0 var(--space-1)' }}
                   >
                     <option value="active">Active / registered</option>
                     <option value="expired">Expired</option>
@@ -408,7 +408,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: 'var(--space-1)',
-                    minHeight: '44px',
+                    minHeight: 'var(--size-target)',
                     padding: 'var(--space-1)',
                     borderRadius: 'var(--radius-control)',
                     border: '1px solid var(--color-border)',
@@ -419,7 +419,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                     type="checkbox"
                     checked={exactNumberConfirmed}
                     onChange={(e) => setExactNumberConfirmed(e.target.checked)}
-                    style={{ marginTop: '4px' }}
+                    style={{ marginTop: 'var(--space-half)' }}
                   />
                   <span>
                     I typed exactly {regNoClean} and NAFDAC showed no record.

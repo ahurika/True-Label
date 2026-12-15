@@ -11,7 +11,7 @@
     "reference": "Product checks",
     "about": "About TrueLabel",
     "history": "History",
-    "help": "Help & Safety"
+    "help": "Help & safety"
   },
   "verdict": {
     "verdict1": "Registered and matches",
@@ -23,10 +23,55 @@
     "status3": "Number problem",
     "status4": "Could not confirm",
     "alert_match": "Matches a NAFDAC alert",
-    "registration_discrepancy": "Registration details don't match",
+    "registration_discrepancy": "Number problem",
     "could_not_confirm": "Could not confirm",
-    "registry_match": "Registry details match",
-    "caveat": "A matching registration record does not prove that the physical contents of this pack are genuine or safe. A registered number can appear on a copied or counterfeit pack.",
-    "pharmacistNotice": "For questions about using this medicine, speak with a pharmacist or qualified healthcare professional. TrueLabel does not prescribe or change medicine directions."
+    "registry_match": "Registered and matches",
+    "caveat": "A registered number can appear on a copied pack. This check compares available records and does not inspect what is inside the pack.",
+    "pharmacistNotice": "For questions about how to use this medicine, ask a pharmacist. Do not rely on this app to change the directions on the pack."
+  },
+  "result": {
+    "pageLabelManual": "Packaging check · Manual entry",
+    "pageLabelScan": "Packaging check · Photo scan",
+    "heading": "The available evidence",
+    "whatWeRead": "What we read from the pack",
+    "nafdacRecordHeading": "NAFDAC record details",
+    "otherWaysHeading": "Other ways to check",
+    "reportHeading": "Report a concern",
+    "reportBody": "If the printed details look wrong or match a warning notice, report the pack through NAFDAC's public complaint channels or log a report here.",
+    "reportAction": "Report a concern",
+    "shareAction": "Share this check",
+    "footerLine": "TrueLabel compares what is printed on the pack against available NAFDAC records and public recall notices. It does not inspect what is inside the pack.",
+    "checkAnother": "Check another product",
+    "close": "Close",
+    "editDetails": "Edit details"
+  },
+  "officialCheck": {
+    "cardHeading": "Check it on NAFDAC's register",
+    "cardIntro": "TrueLabel's local list does not include every product. Look up {number} yourself on NAFDAC's site, then tell TrueLabel what it showed.",
+    "copyStep": "1. Copy {number}",
+    "copiedStep": "1. Copied {number} — copy again",
+    "copyFallback": "Press and hold to copy the number above, then paste it into NAFDAC's search box.",
+    "openStep": "2. Open {register} (opens in a new tab)",
+    "haveResultStep": "3. I have the result",
+    "notPrefilledHint": "You type the number on NAFDAC's site yourself (it is not prefilled).",
+    "sheetHeading": "What did NAFDAC show?",
+    "choiceFound": "Found a record",
+    "choiceNotFound": "No record found",
+    "choiceUnclear": "I could not tell",
+    "fieldProductName": "Product name shown by NAFDAC",
+    "fieldMaker": "Manufacturer or applicant shown by NAFDAC",
+    "fieldStatus": "Registration status shown (if any)",
+    "fieldExpiresOn": "Registration expiry date shown (optional)",
+    "exactCheckbox": "I typed exactly {number} and NAFDAC showed no record.",
+    "applyAction": "Apply result",
+    "evidenceLabel": "Based on the NAFDAC result you entered on {date}",
+    "mismatchReason": "NAFDAC's record for this number describes a different product or maker.",
+    "notFoundReason": "You reported that NAFDAC's register showed no record for this number."
+  },
+  "expiry": {
+    "expiredHeading": "Expired date on pack",
+    "expiredBody": "The expiry date we read ({date}, checked on {serverDate}) has passed. Do not use an expired product.",
+    "ambiguousHeading": "Confirm the expiry date format",
+    "confirmDateAction": "Confirm date"
   }
 }

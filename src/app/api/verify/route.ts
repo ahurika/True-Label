@@ -153,6 +153,7 @@ export async function POST(req: NextRequest) {
         isManuallyEntered: validatedInput.isManuallyEntered,
         isNameSearch: validatedInput.isNameSearch,
         officialCheck: validatedInput.officialCheck,
+        persistAudit: validatedInput.officialCheck ? false : undefined,
       },
       {
         allowAutomatedScan: validatedInput.allowAutomatedScan,

@@ -246,7 +246,7 @@ function evaluateVerdictInternal(
   // If a valid scratch PIN / MAS code was verified by the provider
   // ────────────────────────────────────────────────────────────
   if (options?.authenticationResult?.status === 'authenticated') {
-    const summary = 'The unique packaging security code was verified by the authorized authentication service. Genuine pack security seal confirmed.';
+    const summary = 'The unique packaging security code was verified by the authorized authentication service. Pack security code confirmed.';
     const vCode: VerdictCode = preferConsumer ? 'authentication_confirmed' : 'authentication_confirmed';
 
     return {
@@ -753,7 +753,7 @@ function evaluateVerdictInternal(
       sourceMetadata,
       matchingRuleVersion: MATCHING_RULE_VERSION,
       decisionEngineVersion: DECISION_ENGINE_VERSION,
-      nextRecommendedAction: 'Check the packaging for safe usage warnings. Verify registration directly on the NAFDAC portal.',
+      nextRecommendedAction: 'Check the packaging for printed usage warnings. Verify registration directly on the NAFDAC portal.',
       gateChecks,
     };
   }
@@ -761,8 +761,11 @@ function evaluateVerdictInternal(
   // Gate: No Record Found in Partial Source
   if (!registryRecord) {
     flags.push('PARTIAL_SOURCE_NO_MATCH');
+    const targetDesc = input.registrationNumber
+      ? `number ${input.registrationNumber}`
+      : `"${input.productName || input.brand}"`;
     const summary = preferConsumer
-      ? `No matching record was found in available official datasets for ${input.registrationNumber ? `number ${input.registrationNumber}` : `"${input.productName || input.brand}"`}. Because official public registers are incomplete, this does NOT prove the product is unregistered or fake.`
+      ? `We do not have a matching record for ${targetDesc} in TrueLabel's reference list yet. That does not mean the pack is unregistered — check it directly on NAFDAC's register below.`
       : `No record matching number "${input.registrationNumber}" was found in our curated statutory reference dataset. Because our dataset has partial coverage, this does NOT mean the product is unregistered.`;
     const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
 
@@ -935,7 +938,7 @@ function evaluateVerdictInternal(
       matchingRuleVersion: MATCHING_RULE_VERSION,
       decisionEngineVersion: DECISION_ENGINE_VERSION,
       nextRecommendedAction:
-        'Always inspect physical seals, tamper bands, and packaging quality. Remember that registration numbers can be copied onto fake packaging.',
+        'Always inspect physical seals, tamper bands, and packaging quality. Remember that registration numbers can appear on copied packaging.',
       gateChecks,
     };
   }
