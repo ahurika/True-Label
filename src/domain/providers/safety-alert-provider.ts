@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import {
   ISafetyAlertProvider,
+  NAFDAC_LIVE_LOOKUP,
   SafetyAlertQuery,
   SafetyAlertProviderResult,
   VerifiedAlertNotice,
@@ -59,6 +60,7 @@ export class NafdacSafetyAlertProvider implements ISafetyAlertProvider {
   }
 
   private isLiveAlertsAllowed(): boolean {
+    if (!NAFDAC_LIVE_LOOKUP) return false;
     if (!this.enableLiveAlerts) return false;
     if (this.customFetcher) return true;
     if (process.env.NODE_ENV !== 'test') return true;

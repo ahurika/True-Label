@@ -8,6 +8,13 @@
 import { ProductCategory, EvidenceClassification, RegistryStatus } from '../types';
 
 /**
+ * Hard compile-time kill-switch for outbound NAFDAC network calls.
+ * Must NEVER read from process.env so no deployment environment can toggle it on.
+ * Consumers perform NAFDAC lookups in their own browser via verified official links.
+ */
+export const NAFDAC_LIVE_LOOKUP = false as const;
+
+/**
  * Standardized status of external provider integrations.
  */
 export type ProviderIntegrationStatus =

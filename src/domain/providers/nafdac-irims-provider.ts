@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import {
   IProductRegistrationProvider,
+  NAFDAC_LIVE_LOOKUP,
   RegistrationLookupQuery,
   RegistrationProviderResult,
   VerifiedProductRecord,
@@ -46,7 +47,7 @@ export class NafdacIRIMSAdapter implements IProductRegistrationProvider {
   readonly id = 'provider-nafdac-irims';
   readonly name = 'NAFDAC iRIMS Public Product Verification';
   readonly coverage = 'partial' as const;
-  readonly isLiveOfficialApi = true;
+  readonly isLiveOfficialApi = false;
   readonly usesCuratedOfficialSources = false;
 
   private baseUrl: string;
@@ -70,6 +71,7 @@ export class NafdacIRIMSAdapter implements IProductRegistrationProvider {
   }
 
   private isLiveNetworkAllowed(): boolean {
+    if (!NAFDAC_LIVE_LOOKUP) return false;
     if (this.customFetcher) return true;
     if (process.env.NODE_ENV !== 'test') return true;
     if (this.enableInTest || process.env.ENABLE_LIVE_PUBLIC_VERIFICATION_IN_TEST === 'true') {

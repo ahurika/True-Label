@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import {
   IProductRegistrationProvider,
+  NAFDAC_LIVE_LOOKUP,
   RegistrationLookupQuery,
   RegistrationProviderResult,
   VerifiedProductRecord,
@@ -129,6 +130,7 @@ export class NafdacGreenbookProvider implements IProductRegistrationProvider {
   }
 
   private isLiveLookupAllowed(): boolean {
+    if (!NAFDAC_LIVE_LOOKUP) return false;
     if (!this.publicEnabled) return false;
     if (this.customFetcher) return true;
     if (process.env.NODE_ENV !== 'test') return true;
