@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { VerificationOrchestrator } from '@/domain/providers/verification-orchestrator';
+import { OfficialCheckInputSchema } from '@/domain/official-check';
 import { checkClientRateLimit } from '@/lib/server/verification-cache';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,7 @@ const BaseVerifySchema = z.object({
   batchNumber: z.string().max(120).optional(),
   manufactureDate: z.string().max(64).optional(),
   expiryDate: z.string().max(64).optional(),
+  expiryFormatPreference: z.enum(['DDMMYY', 'YYMMDD', 'DDMMYYYY', 'YYYYMMDD']).optional(),
   serialNumber: z.string().max(128).optional(),
   barcodeData: z.string().max(512).optional(),
   authenticationCode: z.string().max(64).optional(),
@@ -47,6 +49,7 @@ const BaseVerifySchema = z.object({
   isNameSearch: z.boolean().optional(),
   allowAutomatedScan: z.boolean().optional(),
   preferConsumerVerdicts: z.boolean().optional(),
+  officialCheck: OfficialCheckInputSchema.optional(),
 });
 
 const VerifyRequestSchema = BaseVerifySchema.superRefine((data, ctx) => {
@@ -141,6 +144,7 @@ export async function POST(req: NextRequest) {
         batchNumber: validatedInput.batchNumber,
         manufactureDate: validatedInput.manufactureDate,
         expiryDate: validatedInput.expiryDate,
+        expiryFormatPreference: validatedInput.expiryFormatPreference,
         serialNumber: validatedInput.serialNumber,
         barcodeData: validatedInput.barcodeData,
         authenticationCode: validatedInput.authenticationCode,
@@ -148,6 +152,7 @@ export async function POST(req: NextRequest) {
         packText: validatedInput.packText,
         isManuallyEntered: validatedInput.isManuallyEntered,
         isNameSearch: validatedInput.isNameSearch,
+        officialCheck: validatedInput.officialCheck,
       },
       {
         allowAutomatedScan: validatedInput.allowAutomatedScan,

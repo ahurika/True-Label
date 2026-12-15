@@ -15,16 +15,24 @@ import {
   VERDICTS_BY_CODE,
   LegacyVerdictDefinition,
 } from './verdict-types';
-import { normalizeRegistrationNumber } from './normalization';
+import { normalizeRegistrationNumber, normalizeText } from './normalization';
 import { validateRegistrationNumber } from './registration-validation';
-import { evaluateDateStatus } from './date-validation';
+import { evaluateDateStatus, parsePackDate } from './date-validation';
 import { evaluateRecordCompleteness } from './record-completeness';
 import { evaluateSourceCoverage } from './source-coverage';
-import { matchIdentity } from './identity-matching';
+import { matchIdentity, calculateTextSimilarity } from './identity-matching';
 import { REASON_CODES } from './reason-codes';
 import { validateEvidenceFreshness } from './evidence-validation';
 import { validateAlertProvenance } from './alert-provenance';
 import { validateRegistryRecordProvenance } from './registry-provenance';
+import {
+  OfficialCheckInput,
+  formatUserEnteredEvidenceLabel,
+} from './official-check';
+import {
+  doesRegisterMatchCategory,
+  getOfficialRegisterForCategory,
+} from '@/data/officialSources';
 import {
   PackAuthenticationResult,
   TraceabilityProviderResult,
@@ -49,6 +57,7 @@ export interface VerdictEvaluationOptions {
   traceabilityResult?: TraceabilityProviderResult;
   allowAutomatedScan?: boolean;
   preferConsumerVerdicts?: boolean;
+  officialCheck?: OfficialCheckInput;
 }
 
 /**
@@ -72,9 +81,40 @@ export function evaluateVerdict(
   registryRecord: RegistryRecordEvidence | null,
   options?: VerdictEvaluationOptions
 ): CombinedVerdictResult {
+  const referenceNow = options?.referenceNow || new Date();
   const result = evaluateVerdictInternal(input, alertMatch, registryRecord, options);
   if (options?.authenticationResult?.notice) {
     result.authenticationNotice = options.authenticationResult.notice;
+  }
+  if (input.expiryDate && input.expiryDate.trim().length > 0) {
+    const parsedExpiry = parsePackDate(input.expiryDate, {
+      referenceNow,
+      dateFormatPreference: input.expiryFormatPreference,
+    });
+    const evalExpiry = evaluateDateStatus(
+      input.expiryDate,
+      input.manufactureDate,
+      referenceNow,
+      { expiryFormatPreference: input.expiryFormatPreference }
+    );
+    result.expiryEvaluation = {
+      isExpired: evalExpiry.isExpired,
+      isAmbiguous: evalExpiry.isAmbiguous,
+      parsedIso: evalExpiry.expiryDateParsed ? evalExpiry.expiryDateParsed.toISOString() : undefined,
+      humanReadableExpiry: evalExpiry.humanReadableExpiry,
+      chosenFormat: parsedExpiry.chosenFormat,
+      ambiguityQuestion: evalExpiry.ambiguityQuestion,
+      recommendedFormat: evalExpiry.recommendedFormat,
+      recommendedLabel: evalExpiry.recommendedLabel,
+      alternativeReadings: evalExpiry.alternativeReadings?.map((r) => ({
+        format: r.format,
+        label: r.label,
+        iso: r.date.toISOString(),
+        isExpired: r.date.getTime() < referenceNow.getTime(),
+        isInLikelyWindow: r.isInLikelyWindow,
+      })),
+      serverReferenceDateIso: evalExpiry.serverReferenceDateIso,
+    };
   }
   return result;
 }
@@ -93,7 +133,9 @@ function evaluateVerdictInternal(
   const preferConsumer = Boolean(options?.preferConsumerVerdicts);
 
   // 1. Evaluate Date and Freshness
-  const dateEval = evaluateDateStatus(input.expiryDate, input.manufactureDate, now);
+  const dateEval = evaluateDateStatus(input.expiryDate, input.manufactureDate, now, {
+    expiryFormatPreference: input.expiryFormatPreference,
+  });
   dateEval.flags.forEach((f) => {
     if (!flags.includes(f)) flags.push(f);
   });
@@ -584,6 +626,22 @@ function evaluateVerdictInternal(
     }
   }
 
+  // User-entered NAFDAC register lookup evaluation (only after Priority 0/1 alerts and missing/malformed number checks)
+  const officialCheck = input.officialCheck || options?.officialCheck;
+  if (!registryRecord && officialCheck) {
+    return evaluateOfficialCheckInput(
+      input,
+      officialCheck,
+      evidenceRefs,
+      discrepancies,
+      flags,
+      sourceMetadata,
+      gateChecks,
+      now,
+      preferConsumer
+    );
+  }
+
   // ────────────────────────────────────────────────────────────
   // RULE 3 (Priority 3/4): Service unavailable or Lookup timeout
   // ────────────────────────────────────────────────────────────
@@ -906,5 +964,295 @@ function evaluateVerdictInternal(
     decisionEngineVersion: DECISION_ENGINE_VERSION,
     nextRecommendedAction: 'Check the product details and compare with official NAFDAC publications.',
     gateChecks,
+  };
+}
+
+function evaluateOfficialCheckInput(
+  input: ConfirmedPackInput,
+  oc: OfficialCheckInput,
+  evidenceRefs: EvidenceReference[],
+  discrepancies: string[],
+  flags: string[],
+  sourceMetadata: CombinedVerdictResult['sourceMetadata'],
+  gateChecks: V4VerdictResult['gateChecks'],
+  now: Date,
+  preferConsumer: boolean
+): CombinedVerdictResult {
+  const evidenceLabel = formatUserEnteredEvidenceLabel(oc.enteredAt);
+  const registerTitle = oc.registerSearched === 'greenbook' ? 'NAFDAC Greenbook' : 'NAFDAC NAPAMS';
+  const unconfirmedCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+  const mismatchCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
+  const matchedCode: VerdictCode = preferConsumer ? 'registration_verified' : 'registry_match';
+
+  evidenceRefs.push({
+    type: 'registry',
+    sourceName: `${registerTitle} (user-entered)`,
+    retrievedAt: oc.enteredAt,
+    lastVerifiedAt: oc.enteredAt,
+    checkedItem: 'Official register lookup entered by user',
+    finding:
+      oc.outcome === 'found'
+        ? `${oc.productName || 'Unnamed'} — ${oc.maker || 'Unknown maker'}`
+        : oc.outcome === 'not_found'
+          ? 'No record found reported by user'
+          : 'Result could not be read clearly',
+  });
+
+  const baseMeta = {
+    evidenceReferences: evidenceRefs,
+    evidenceTier: 'user_entered_official' as const,
+    evidenceLabel,
+    enteredAt: oc.enteredAt,
+    officialCheck: oc,
+    discrepancies,
+    flags: flags as FlagCode[],
+    sourceMetadata: {
+      ...sourceMetadata,
+      sourceName: registerTitle,
+      lastVerifiedAt: oc.enteredAt,
+    },
+    matchingRuleVersion: MATCHING_RULE_VERSION,
+    decisionEngineVersion: DECISION_ENGINE_VERSION,
+    gateChecks,
+  };
+
+  // Guardrail: register searched must match product category
+  if (!doesRegisterMatchCategory(oc.registerSearched, input.category)) {
+    const summary = `Use ${input.category === 'medicine' ? 'NAFDAC Greenbook for medicines' : 'NAFDAC NAPAMS for this product category'} to check this number.`;
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_OFFICIAL_REGISTER_MISMATCH,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: `Open ${input.category === 'medicine' ? 'NAFDAC Greenbook' : 'NAFDAC NAPAMS'} and re-enter what it shows.`,
+    };
+  }
+
+  if (oc.outcome === 'unclear') {
+    const summary = 'You reported that the NAFDAC result could not be read clearly, so this number could not be confirmed.';
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_OFFICIAL_USER_UNCLEAR,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Check the printed registration number again on the pack or retry the NAFDAC lookup later.',
+    };
+  }
+
+  if (oc.outcome === 'not_found') {
+    const regInfo = getOfficialRegisterForCategory(input.category);
+    const coverageConfirmed = Boolean(
+      regInfo && regInfo.expectedRegister === oc.registerSearched && regInfo.registerCoverageConfirmed
+    );
+    if (!oc.exactNumberConfirmed || !coverageConfirmed) {
+      const reasonCode = !oc.exactNumberConfirmed
+        ? REASON_CODES.UNCONFIRMED_USER_NOT_CONFIRMED
+        : REASON_CODES.UNCONFIRMED_OFFICIAL_CATEGORY_UNCONFIRMED;
+      const summary = !oc.exactNumberConfirmed
+        ? 'Confirm that you typed the exact registration number shown on the pack before applying a no-record result.'
+        : `You reported no record in ${registerTitle}, but public register coverage for this product category is not yet confirmed complete enough to flag a number problem automatically.`;
+      return {
+        ...baseMeta,
+        verdict: unconfirmedCode,
+        verdictNumber: 4,
+        verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+        displayLabel: preferConsumer
+          ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+          : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+        reasonCode,
+        explanation: summary,
+        summary,
+        mandatoryCaveat: false,
+        nextRecommendedAction: 'Check every letter and digit of the printed registration number against the pack.',
+      };
+    }
+
+    const medicineHint =
+      input.category === 'medicine'
+        ? ' For medicines, also check the NAFDAC Greenbook using the product name.'
+        : '';
+    const summary = `You reported that NAFDAC's register showed no record for this number. Check that ${input.registrationNumber} was typed exactly as printed on the pack.${medicineHint}`;
+    discrepancies.push(`User-reported no record in ${registerTitle} for "${input.registrationNumber}".`);
+
+    return {
+      ...baseMeta,
+      verdict: mismatchCode,
+      verdictNumber: 3,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+        : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+      reasonCode: REASON_CODES.DISCREPANCY_OFFICIAL_USER_REPORTED_NOT_FOUND,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Do not use this pack until you re-check the printed number carefully or ask NAFDAC directly.',
+    };
+  }
+
+  // Outcome === 'found'
+  if (input.category === 'household') {
+    flags.push('HOUSEHOLD_CATEGORY_LIMITED');
+    const summary = 'Household chemical and cleaning products cannot receive a registration match in TrueLabel v1.';
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_CATEGORY_UNSUPPORTED_FOR_POSITIVE,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Read all safety warnings printed on the container carefully.',
+    };
+  }
+
+  // Check status or expiry date entered from NAFDAC
+  const parsedOfficialExpiry = oc.expiresOn
+    ? evaluateDateStatus(oc.expiresOn, undefined, now)
+    : undefined;
+  const isOfficialRecordExpired =
+    oc.status === 'expired' ||
+    oc.status === 'inactive' ||
+    Boolean(parsedOfficialExpiry && !parsedOfficialExpiry.isAmbiguous && parsedOfficialExpiry.isExpired);
+
+  if (isOfficialRecordExpired) {
+    const datePart =
+      parsedOfficialExpiry && parsedOfficialExpiry.humanReadableExpiry !== 'Not specified'
+        ? parsedOfficialExpiry.humanReadableExpiry
+        : oc.expiresOn?.trim();
+    const statusWord = oc.status === 'inactive' ? 'inactive' : 'expired';
+    const summary = datePart
+      ? `NAFDAC's record for ${input.registrationNumber} is marked ${statusWord} (expiry or status date: ${datePart}).`
+      : `NAFDAC's record for ${input.registrationNumber} is marked ${statusWord}.`;
+    discrepancies.push(summary);
+
+    return {
+      ...baseMeta,
+      verdict: mismatchCode,
+      verdictNumber: 3,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+        : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+      reasonCode: REASON_CODES.DISCREPANCY_OFFICIAL_USER_FOUND_EXPIRED,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Check with the seller, manufacturer, or NAFDAC whether this registration has been renewed.',
+    };
+  }
+
+  // Compare product name and maker against pack using existing normalizer & thresholds
+  const normPackBrand = normalizeText(input.brand);
+  const normPackProd = normalizeText(input.productName);
+  const normOcProd = normalizeText(oc.productName);
+
+  if (!normPackProd && !normPackBrand) {
+    const summary = `You found ${oc.productName || 'a record'} (${oc.maker || 'maker not entered'}) on ${registerTitle}, but no pack product name was entered to compare against it.`;
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_CRITICAL_FIELD_MISSING,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Enter the product name and maker printed on the pack to finish the comparison.',
+    };
+  }
+
+  const idCheck = matchIdentity(
+    input.brand,
+    input.productName,
+    input.manufacturer,
+    undefined,
+    oc.productName,
+    oc.maker
+  );
+
+  const combinedPackName = normalizeText([input.brand, input.productName].filter(Boolean).join(' '));
+  const combinedNameSim =
+    combinedPackName && normOcProd ? calculateTextSimilarity(combinedPackName, normOcProd) : 0;
+
+  const brandOk =
+    !normPackBrand || idCheck.brandMatches || (Boolean(normOcProd) && normOcProd.includes(normPackBrand));
+  const prodOk =
+    idCheck.productNameMatches ||
+    (!normPackProd && brandOk) ||
+    combinedNameSim >= 0.65 ||
+    (Boolean(combinedPackName) &&
+      Boolean(normOcProd) &&
+      (normOcProd.includes(combinedPackName) || combinedPackName.includes(normOcProd)));
+  const makerOk = idCheck.manufacturerMatches;
+
+  if (!brandOk || !prodOk || !makerOk) {
+    if (idCheck.isLookalikeName && !flags.includes('LOOKALIKE_NAME')) {
+      flags.push('LOOKALIKE_NAME');
+    }
+    const summary = "NAFDAC's record for this number describes a different product or maker.";
+    discrepancies.push(
+      `NAFDAC record shows "${oc.productName || 'Unknown'}" by "${oc.maker || 'Unknown'}" instead of pack details.`
+    );
+    return {
+      ...baseMeta,
+      verdict: mismatchCode,
+      verdictNumber: 3,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[3],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.suspicious_discrepancy.displayLabel
+        : V4_VERDICT_DEFINITIONS.registration_discrepancy.displayLabel,
+      reasonCode: REASON_CODES.DISCREPANCY_OFFICIAL_USER_FOUND_MISMATCH,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Compare the product name and maker on the pack against what NAFDAC showed before using this item.',
+    };
+  }
+
+  // Matched & active
+  gateChecks.activeRecordFound = true;
+  gateChecks.brandMatches = true;
+  gateChecks.registrationNumberMatches = true;
+  gateChecks.recordComplete = true;
+
+  const summary = `The details you entered from ${registerTitle} match the product name and maker printed on this pack.`;
+  return {
+    ...baseMeta,
+    verdict: matchedCode,
+    verdictNumber: 1,
+    verdictDefinition: LEGACY_VERDICT_DEFINITIONS[1],
+    displayLabel: preferConsumer
+      ? V4_VERDICT_DEFINITIONS.registration_verified.displayLabel
+      : V4_VERDICT_DEFINITIONS.registry_match.displayLabel,
+    reasonCode: REASON_CODES.REGISTRY_MATCH_ALL_CONDITIONS_PASSED,
+    explanation: summary,
+    summary,
+    mandatoryCaveat: true,
+    mandatoryCaveatText: MANDATORY_COPIED_NUMBER_CAVEAT,
+    discrepancies: [],
+    nextRecommendedAction:
+      'Always inspect physical seals, tamper bands, and packaging quality. A registered number can appear on a copied pack.',
   };
 }

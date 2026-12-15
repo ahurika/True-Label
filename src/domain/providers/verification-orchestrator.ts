@@ -52,6 +52,7 @@ export interface VerificationRequest {
   isStrengthConfirmedByUser?: boolean;
   batchNumber?: string;
   expiryDate?: string;
+  expiryFormatPreference?: import('../date-validation').DateFormatPreference;
   manufactureDate?: string;
   serialNumber?: string;
   barcodeData?: string;
@@ -61,6 +62,7 @@ export interface VerificationRequest {
   isManuallyEntered?: boolean;
   isNameSearch?: boolean;
   persistAudit?: boolean;
+  officialCheck?: import('../official-check').OfficialCheckInput;
 }
 
 export class VerificationOrchestrator {
@@ -355,10 +357,12 @@ export class VerificationOrchestrator {
         isStrengthConfirmedByUser: request.isStrengthConfirmedByUser,
         batchNumber: request.batchNumber,
         expiryDate: request.expiryDate,
+        expiryFormatPreference: request.expiryFormatPreference,
         manufactureDate: request.manufactureDate,
         isManuallyEntered: request.isManuallyEntered,
         barcodeData: request.barcodeData,
         authenticationCode: request.authenticationCode,
+        officialCheck: request.officialCheck,
       },
       matchedAlertEvidence,
       registryRecordEvidence,
@@ -368,6 +372,7 @@ export class VerificationOrchestrator {
         authenticationResult: evidence.authenticationResult,
         traceabilityResult: evidence.traceabilityResult,
         isBrandOnlyAlert: evidence.alertResult?.status === 'brand_advisory_only',
+        officialCheck: request.officialCheck ?? evalOptions?.officialCheck,
       }
     );
 

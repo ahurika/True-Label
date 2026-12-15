@@ -208,6 +208,29 @@ export interface ConfirmedPackInput {
   isManuallyEntered?: boolean;
   barcodeData?: string;
   authenticationCode?: string;
+  expiryFormatPreference?: import('./date-validation').DateFormatPreference;
+  officialCheck?: import('./official-check').OfficialCheckInput;
+}
+
+export type EvidenceTier = 'statutory_official' | 'user_entered_official';
+
+export interface ExpiryEvaluationSummary {
+  isExpired: boolean;
+  isAmbiguous: boolean;
+  parsedIso?: string;
+  humanReadableExpiry?: string;
+  chosenFormat?: import('./date-validation').DateFormatPreference;
+  ambiguityQuestion?: string;
+  recommendedFormat?: import('./date-validation').DateFormatPreference;
+  recommendedLabel?: string;
+  alternativeReadings?: {
+    format: import('./date-validation').DateFormatPreference;
+    label: string;
+    iso: string;
+    isExpired: boolean;
+    isInLikelyWindow: boolean;
+  }[];
+  serverReferenceDateIso?: string;
 }
 
 export type EvidenceClassification =
@@ -290,6 +313,11 @@ export interface VerdictResult {
   mandatoryCaveat: boolean;
   mandatoryCaveatText?: string;
   evidenceReferences: EvidenceReference[];
+  evidenceTier?: EvidenceTier;
+  evidenceLabel?: string;
+  enteredAt?: string;
+  officialCheck?: import('./official-check').OfficialCheckInput;
+  expiryEvaluation?: ExpiryEvaluationSummary;
   authenticationNotice?: AuthenticationNotice;
   matchedAlert?: MatchedAlertEvidence;
   registryRecord?: RegistryRecordEvidence;

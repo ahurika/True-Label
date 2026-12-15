@@ -1,4 +1,5 @@
 import { ProductCategory } from '@/domain/types';
+import type { OfficialCheckInput } from '@/domain/official-check';
 import { CombinedVerdictResult } from '@/domain/verdict-engine';
 
 export interface PackSessionData {
@@ -14,6 +15,7 @@ export interface PackSessionData {
   batchNumber: string;
   manufactureDate?: string;
   expiryDate: string;
+  expiryFormatPreference?: import('@/domain/date-validation').DateFormatPreference;
   category: ProductCategory;
   medicineStrength: string;
   dosageForm?: string;
@@ -30,6 +32,7 @@ export interface PackSessionData {
   parsedExpiry?: string;
   parsedSerial?: string;
   ocrConfidence?: number;
+  officialCheck?: OfficialCheckInput | null;
   verdictResult: CombinedVerdictResult | null;
   hasActiveScan: boolean;
   lastUpdated: string;
@@ -65,6 +68,7 @@ export const EMPTY_PACK_SESSION: PackSessionData = {
   parsedExpiry: '',
   parsedSerial: '',
   ocrConfidence: undefined,
+  officialCheck: null,
   verdictResult: null,
   hasActiveScan: false,
   lastUpdated: new Date().toISOString(),

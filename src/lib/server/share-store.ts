@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { ConfirmedPackInput } from '@/domain/types';
+import { OfficialCheckInput } from '@/domain/official-check';
 import { CombinedVerdictResult } from '@/domain/verdict-engine';
 
 export interface ReadOnlySharePayload {
@@ -18,6 +19,7 @@ export interface ReadOnlySharePayload {
     batchNumber?: string;
     expiryDate?: string;
     isManuallyEntered?: boolean;
+    officialCheck?: OfficialCheckInput;
   };
   verdictResult: CombinedVerdictResult;
   isExpired: boolean;
@@ -76,6 +78,7 @@ export function createShareRecord(
       batchNumber: confirmedPack.batchNumber,
       expiryDate: confirmedPack.expiryDate,
       isManuallyEntered: confirmedPack.isManuallyEntered,
+      officialCheck: confirmedPack.officialCheck,
     },
     verdictResult,
     isExpired: false,

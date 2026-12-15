@@ -64,7 +64,14 @@ export default async function SharedResultPage({
   }
 
   const { confirmedPack, verdictResult } = share;
-  const isRegistered = verdictResult.verdict === 'registry_match';
+  const isRegistered =
+    verdictResult.verdict === 'registry_match' ||
+    verdictResult.verdict === 'registration_verified';
+  const evidenceLabel =
+    verdictResult.evidenceLabel ||
+    (verdictResult.enteredAt
+      ? `Based on the NAFDAC result you entered on ${new Date(verdictResult.enteredAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+      : null);
 
   return (
     <AppShell
@@ -75,7 +82,7 @@ export default async function SharedResultPage({
     >
       <Stack gap="default" className="tl-mt-2">
         <div className="tl-caption tl-text-muted">
-          Read-Only Shared Verification Check · Valid for 30 days
+          Read-only shared verification check · Valid for 30 days
         </div>
 
         <h1 className="tl-display">Shared packaging check</h1>
@@ -88,6 +95,14 @@ export default async function SharedResultPage({
           showCaveat={verdictResult.mandatoryCaveat}
         />
 
+        {evidenceLabel && (
+          <div className="tl-surface">
+            <div className="tl-caption tl-text-strong" data-testid="share-evidence-label">
+              {evidenceLabel}
+            </div>
+          </div>
+        )}
+
         <NumberPlate value={confirmedPack.registrationNumber} />
 
         {/* Confirmed Packaging Details */}
@@ -98,7 +113,12 @@ export default async function SharedResultPage({
           {confirmedPack.manufacturer && (
             <SpecRow term="Manufacturer" value={confirmedPack.manufacturer} />
           )}
-          <SpecRow term="Category" value={confirmedPack.category.toUpperCase()} />
+          <SpecRow
+            term="Category"
+            value={
+              confirmedPack.category.charAt(0).toUpperCase() + confirmedPack.category.slice(1).toLowerCase()
+            }
+          />
           {confirmedPack.batchNumber && (
             <SpecRow term="Batch / code" value={confirmedPack.batchNumber} />
           )}
@@ -113,7 +133,7 @@ export default async function SharedResultPage({
         {/* Mandatory Copied-Number Invariant */}
         {isRegistered && (
           <div className="tl-caveat">
-            <strong>Mandatory Caveat:</strong> A matching registration record does not prove that the physical contents of this pack are genuine or safe. Counterfeiters frequently copy authentic registration numbers onto fake packaging.
+            <strong>Important reminder:</strong> A registered number can appear on a copied pack. This check compares available records and does not inspect what is inside the pack.
           </div>
         )}
 
