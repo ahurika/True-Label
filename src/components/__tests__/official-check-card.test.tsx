@@ -18,7 +18,7 @@ describe('OfficialCheckCard and NAFDAC result sheet', () => {
       />
     );
 
-    const link = screen.getByRole('link', { name: /opens in a new tab/i });
+    const link = screen.getByRole('link', { name: /Open NAFDAC's register, opens in a new tab/i });
     expect(link.getAttribute('href')).toBe('https://registration.nafdac.gov.ng/Home#verify');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
@@ -33,11 +33,11 @@ describe('OfficialCheckCard and NAFDAC result sheet', () => {
       />
     );
 
-    const link = screen.getByRole('link', { name: /greenbook.*opens in a new tab/i });
+    const link = screen.getByRole('link', { name: /Open the NAFDAC Greenbook, opens in a new tab/i });
     expect(link.getAttribute('href')).toBe('https://greenbook.nafdac.gov.ng/');
   });
 
-  it('copies number to clipboard and persists step in sessionStorage; shows Press and hold fallback when clipboard fails', async () => {
+  it('copies number to clipboard, shows Number copied toast, persists step in sessionStorage, and falls back to Press and hold', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -52,8 +52,9 @@ describe('OfficialCheckCard and NAFDAC result sheet', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /1\. Copy A1-7128/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Copy A1-7128/i }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('A1-7128'));
+    expect(screen.getByText(/Number copied/i)).not.toBeNull();
     expect(window.sessionStorage.getItem('tl_official_check_step:A1-7128')).toBe('2');
 
     unmount();
@@ -69,7 +70,7 @@ describe('OfficialCheckCard and NAFDAC result sheet', () => {
     );
     expect(screen.getByText(/Step 2 of 3/i)).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /1\. Copy A1-7128/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Copy A1-7128/i }));
     await waitFor(() =>
       expect(screen.getByText(/Press and hold to copy the number above/i)).not.toBeNull()
     );
@@ -85,7 +86,7 @@ describe('OfficialCheckCard and NAFDAC result sheet', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /3\. I have the result/i }));
+    fireEvent.click(screen.getByRole('button', { name: /I have the result/i }));
 
     // Empty "found" submission shows validation error
     fireEvent.click(screen.getByRole('button', { name: /Apply result/i }));

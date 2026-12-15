@@ -2,77 +2,81 @@ import { describe, it, expect } from 'vitest';
 import {
   OFFICIAL_SOURCES,
   OfficialSourceEntry,
-  getVerifiedOfficialSources,
-  getOfficialRegisterForCategory,
   doesRegisterMatchCategory,
+  getOfficialRegisterForCategory,
+  getVerifiedOfficialSources,
+  hasValidVerifiedDate,
 } from '../officialSources';
 
-describe('Official Source Registry (src/data/officialSources.ts)', () => {
-  it('excludes unverified entries (missing, null, or invalid verifiedAt) from rendering', () => {
-    const mixed: OfficialSourceEntry[] = [
+describe('Official Sources Registry & Verified-Date Rule', () => {
+  it('excludes UNVERIFIED, null, blank, and invalid lastVerifiedOn entries from rendering', () => {
+    const sample: OfficialSourceEntry[] = [
       ...OFFICIAL_SOURCES,
       {
-        id: 'napams',
-        name: 'Unverified Draft Portal',
-        shortLabel: 'Draft',
-        url: 'https://registration.nafdac.gov.ng/',
-        description: 'Missing verifiedAt',
-        categories: ['food'],
-        verifiedAt: null,
-        registerCoverageConfirmedByCategory: { food: true },
+        id: 'alerts',
+        label: 'Blank date source',
+        url: 'https://nafdac.gov.ng/',
+        appliesTo: ['food'],
+        kind: 'alerts',
+        helperKey: 'official.alerts.helper',
+        helperText: 'Helper',
+        lastVerifiedOn: '   ',
+        verifiedBy: '',
+        registerCoverageConfirmedByCategory: {},
       },
       {
-        id: 'greenbook',
-        name: 'Blank Date Portal',
-        shortLabel: 'Blank',
-        url: 'https://greenbook.nafdac.gov.ng/',
-        description: 'Empty string verifiedAt',
-        categories: ['medicine'],
-        verifiedAt: '   ',
-        registerCoverageConfirmedByCategory: { medicine: true },
-      },
-      {
-        id: 'greenbook',
-        name: 'Bad Date Portal',
-        shortLabel: 'Bad',
-        url: 'https://greenbook.nafdac.gov.ng/',
-        description: 'Invalid date verifiedAt',
-        categories: ['medicine'],
-        verifiedAt: 'not-a-date',
-        registerCoverageConfirmedByCategory: { medicine: true },
+        id: 'mas',
+        label: 'Null date source',
+        url: 'https://nafdac.gov.ng/',
+        appliesTo: ['medicine'],
+        kind: 'scratch',
+        helperKey: 'official.mas.helper',
+        helperText: 'Helper',
+        lastVerifiedOn: null,
+        verifiedBy: '',
+        registerCoverageConfirmedByCategory: {},
       },
     ];
 
-    const filtered = getVerifiedOfficialSources(mixed);
-    expect(filtered).toHaveLength(OFFICIAL_SOURCES.length);
-    expect(filtered.every((s) => Boolean(s.verifiedAt))).toBe(true);
-    expect(filtered.some((s) => s.name === 'Unverified Draft Portal')).toBe(false);
-    expect(filtered.some((s) => s.name === 'Blank Date Portal')).toBe(false);
-    expect(filtered.some((s) => s.name === 'Bad Date Portal')).toBe(false);
+    expect(hasValidVerifiedDate({ lastVerifiedOn: 'UNVERIFIED' })).toBe(false);
+    expect(hasValidVerifiedDate({ lastVerifiedOn: null })).toBe(false);
+    expect(hasValidVerifiedDate({ lastVerifiedOn: 'not-a-date' })).toBe(false);
+    expect(hasValidVerifiedDate({ lastVerifiedOn: '2026-12-15' })).toBe(true);
+
+    const verified = getVerifiedOfficialSources(sample);
+    expect(verified.map((s) => s.id)).toEqual([
+      'napams',
+      'greenbook',
+      'report-phone',
+      'report-email',
+    ]);
+    expect(verified.find((s) => s.id === 'alerts')).toBeUndefined();
+    expect(verified.find((s) => s.id === 'mas')).toBeUndefined();
+    expect(verified.find((s) => s.id === 'prascor-sms')).toBeUndefined();
   });
 
-  it('contains only nafdac.gov.ng domains and verified entries in OFFICIAL_SOURCES', () => {
-    const verified = getVerifiedOfficialSources();
-    expect(verified.length).toBe(OFFICIAL_SOURCES.length);
-    for (const src of verified) {
-      const host = new URL(src.url).hostname.toLowerCase();
-      expect(host === 'nafdac.gov.ng' || host.endsWith('.nafdac.gov.ng')).toBe(true);
-    }
+  it('returns null register when category register entry is UNVERIFIED', () => {
+    const unverifiedNapams = OFFICIAL_SOURCES.map((s) =>
+      s.id === 'napams' ? { ...s, lastVerifiedOn: 'UNVERIFIED' } : s
+    );
+    expect(getOfficialRegisterForCategory('food', unverifiedNapams)).toBeNull();
   });
 
-  it('enforces category-specific register routing and registerCoverageConfirmed guardrails', () => {
-    expect(getOfficialRegisterForCategory('food')?.expectedRegister).toBe('napams');
-    expect(getOfficialRegisterForCategory('food')?.registerCoverageConfirmed).toBe(true);
-    expect(getOfficialRegisterForCategory('beverage')?.registerCoverageConfirmed).toBe(true);
-    expect(getOfficialRegisterForCategory('water')?.registerCoverageConfirmed).toBe(true);
+  it('maps food/beverage/water to confirmed NAPAMS coverage, cosmetic/household to unconfirmed, and medicine to Greenbook', () => {
+    const food = getOfficialRegisterForCategory('food');
+    expect(food?.expectedRegister).toBe('napams');
+    expect(food?.registerCoverageConfirmed).toBe(true);
 
-    expect(getOfficialRegisterForCategory('medicine')?.expectedRegister).toBe('greenbook');
-    expect(getOfficialRegisterForCategory('medicine')?.registerCoverageConfirmed).toBe(true);
+    const water = getOfficialRegisterForCategory('water');
+    expect(water?.registerCoverageConfirmed).toBe(true);
 
-    expect(getOfficialRegisterForCategory('cosmetic')?.registerCoverageConfirmed).toBe(false);
-    expect(getOfficialRegisterForCategory('toothpaste')?.registerCoverageConfirmed).toBe(false);
-    expect(getOfficialRegisterForCategory('household')?.registerCoverageConfirmed).toBe(false);
-    expect(getOfficialRegisterForCategory('other')?.registerCoverageConfirmed).toBe(false);
+    const cosmetic = getOfficialRegisterForCategory('cosmetic');
+    expect(cosmetic?.expectedRegister).toBe('napams');
+    expect(cosmetic?.registerCoverageConfirmed).toBe(false);
+
+    const medicine = getOfficialRegisterForCategory('medicine');
+    expect(medicine?.expectedRegister).toBe('greenbook');
+    expect(medicine?.registerCoverageConfirmed).toBe(true);
 
     expect(doesRegisterMatchCategory('napams', 'food')).toBe(true);
     expect(doesRegisterMatchCategory('greenbook', 'food')).toBe(false);

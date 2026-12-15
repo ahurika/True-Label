@@ -1,6 +1,6 @@
 # TrueLabel: Production Application & Engineering Foundation
 
-> **Authoritative Specification**: **TrueLabel PRD v3.1 (Post-Audit Revision, 17 November 2026)** (`docs/product/TrueLabel_PRD_v3.1_Post_Audit_Revision.docx` / `PRD .md`).
+> **Authoritative Specification**: **TrueLabel PRD v3.1 (Post-Audit Revision, 17 November 2026)** (`docs/product/TrueLabel_PRD_v3.1_Post_Audit_Revision.docx` / `docs/PRD.md`).
 
 ---
 

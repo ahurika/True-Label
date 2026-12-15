@@ -19,7 +19,7 @@ export interface OfficialCheckCardProps {
   onSubmitOfficialCheck: (input: OfficialCheckInput) => Promise<void> | void;
   onEvent?: (type: 'official_check_opened' | 'official_result_entered') => void;
   isSubmitting?: boolean;
-  /** Render the primary filled button here (keeps one filled button per screen). */
+  /** Render the primary filled 64 px button on Step 2 (keeps one filled button per screen). */
   usePrimaryAction?: boolean;
 }
 
@@ -83,12 +83,17 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
     }
   };
 
-  // Only verified official sources from src/data/officialSources.ts may render
-  if (!registerInfo || !regNoClean) {
+  // Only verified official sources with a valid URL from src/data/officialSources.ts may render
+  if (!registerInfo || !registerInfo.source.url || !regNoClean) {
     return null;
   }
 
   const { source, expectedRegister } = registerInfo;
+  const openButtonLabel =
+    expectedRegister === 'greenbook'
+      ? 'Open the NAFDAC Greenbook'
+      : "Open NAFDAC's register";
+  const openAccessibleLabel = `${openButtonLabel}, opens in a new tab`;
 
   const handleCopyNumber = async () => {
     setCopyFallbackVisible(false);
@@ -147,15 +152,17 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
     setSheetOpen(false);
   };
 
+  const step2Filled = usePrimaryAction && !sheetOpen;
+
   return (
-    <Surface>
+    <Surface data-testid="official-check-card">
       <div className="tl-stack-tight" style={{ gap: 'var(--space-2)' }}>
         <div>
           <h2 className="tl-label-bold" style={{ margin: 0 }}>
-            Check it on NAFDAC’s register
+            Check it on NAFDAC
           </h2>
           <p className="tl-caption tl-text-muted tl-mt-1">
-            TrueLabel’s local list does not include every product. Look up {regNoClean} yourself on NAFDAC’s site, then tell TrueLabel what it showed.
+            NAFDAC&apos;s own register can answer this. It takes about a minute.
           </p>
         </div>
 
@@ -179,56 +186,83 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
           {regNoClean}
         </div>
 
-        {copyFallbackVisible && (
+        {copied && !copyFallbackVisible && (
           <p className="tl-caption" role="status">
-            Press and hold to copy the number above, then paste it into NAFDAC’s search box.
+            Number copied
           </p>
         )}
 
-        {/* Step 1: Copy number */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-          <Button
-            type="button"
-            variant="secondary"
-            fullWidth
-            onClick={handleCopyNumber}
-          >
-            {copied ? `1. Copied ${regNoClean} — copy again` : `1. Copy ${regNoClean}`}
-          </Button>
+        {copyFallbackVisible && (
+          <p className="tl-caption" role="status">
+            Press and hold to copy the number above, then paste it into NAFDAC&apos;s search box.
+          </p>
+        )}
 
-          {/* Step 2: Open NAFDAC's register in new tab */}
-          <a
-            href={source.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleOpenRegister}
-            aria-label={`2. Open ${source.shortLabel} (opens in a new tab)`}
-            className="tl-btn tl-btn-secondary tl-w-full"
-            style={{
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: 'var(--size-target)',
-            }}
-          >
-            2. Open {source.shortLabel} (opens in a new tab)
-          </a>
+        <ol
+          style={{
+            listStylePosition: 'inside',
+            padding: 0,
+            margin: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-2)',
+          }}
+        >
+          <li>
+            <span className="tl-caption tl-text-muted">Copy the number</span>
+            <div style={{ marginTop: 'var(--space-1)' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                fullWidth
+                onClick={handleCopyNumber}
+              >
+                Copy {regNoClean}
+              </Button>
+            </div>
+          </li>
 
-          {/* Step 3: I have the result */}
-          <Button
-            type="button"
-            variant={usePrimaryAction && !sheetOpen ? 'primary' : 'secondary'}
-            fullWidth
-            onClick={() => setSheetOpen(true)}
-            aria-expanded={sheetOpen}
-          >
-            3. I have the result
-          </Button>
-        </div>
+          <li>
+            <span className="tl-caption tl-text-muted">{source.helperText}</span>
+            <div style={{ marginTop: 'var(--space-1)' }}>
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleOpenRegister}
+                aria-label={openAccessibleLabel}
+                className={`tl-btn ${step2Filled ? 'tl-btn-primary' : 'tl-btn-secondary'} tl-w-full`}
+                style={{
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minHeight: 'var(--size-target-lg)',
+                }}
+              >
+                {openButtonLabel}
+              </a>
+            </div>
+          </li>
+
+          <li>
+            <span className="tl-caption tl-text-muted">Tell us what NAFDAC showed</span>
+            <div style={{ marginTop: 'var(--space-1)' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                fullWidth
+                onClick={() => setSheetOpen(true)}
+                aria-expanded={sheetOpen}
+              >
+                I have the result
+              </Button>
+            </div>
+          </li>
+        </ol>
 
         <div className="tl-caption tl-text-muted">
-          Step {step} of 3 · You type the number on NAFDAC’s site yourself (it is not prefilled).
+          Step {step} of 3 · You paste or type the number on NAFDAC&apos;s site yourself.
         </div>
       </div>
 
@@ -301,7 +335,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
 
             <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
               <legend className="tl-label-bold" style={{ marginBottom: 'var(--space-1)' }}>
-                Result shown on NAFDAC’s site
+                Result shown on NAFDAC&apos;s site
               </legend>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                 {(
@@ -347,7 +381,7 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                     id="official-product-name"
                     value={productName}
                     onChange={(e) => setProductName(e.target.value)}
-                    placeholder="Enter exact product name from NAFDAC"
+                    placeholder="Enter product name shown on NAFDAC"
                   />
                 </FormField>
 
@@ -398,9 +432,9 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
             {outcome === 'not_found' && (
               <div className="tl-stack-tight" style={{ gap: 'var(--space-1)' }}>
                 <p className="tl-caption tl-text-muted">
-                  Check that every letter, digit, and hyphen matches the pack.
+                  Check that the number was typed exactly.
                   {category === 'medicine'
-                    ? ' For medicines, also check the NAFDAC Greenbook.'
+                    ? ' For medicines, also search the Greenbook.'
                     : ''}
                 </p>
                 <label

@@ -762,10 +762,10 @@ function evaluateVerdictInternal(
   if (!registryRecord) {
     flags.push('PARTIAL_SOURCE_NO_MATCH');
     const targetDesc = input.registrationNumber
-      ? `number ${input.registrationNumber}`
+      ? input.registrationNumber
       : `"${input.productName || input.brand}"`;
     const summary = preferConsumer
-      ? `We do not have a matching record for ${targetDesc} in TrueLabel's reference list yet. That does not mean the pack is unregistered — check it directly on NAFDAC's register below.`
+      ? `We could not check ${targetDesc} ourselves. Our list covers only some NAFDAC records, so this is not a sign that the product is unregistered.`
       : `No record matching number "${input.registrationNumber}" was found in our curated statutory reference dataset. Because our dataset has partial coverage, this does NOT mean the product is unregistered.`;
     const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
 
@@ -1086,9 +1086,9 @@ function evaluateOfficialCheckInput(
 
     const medicineHint =
       input.category === 'medicine'
-        ? ' For medicines, also check the NAFDAC Greenbook using the product name.'
+        ? ' For medicines, also search the Greenbook.'
         : '';
-    const summary = `You reported that NAFDAC's register showed no record for this number. Check that ${input.registrationNumber} was typed exactly as printed on the pack.${medicineHint}`;
+    const summary = `You reported that NAFDAC's register showed no record for this number. Check that the number was typed exactly.${medicineHint}`;
     discrepancies.push(`User-reported no record in ${registerTitle} for "${input.registrationNumber}".`);
 
     return {

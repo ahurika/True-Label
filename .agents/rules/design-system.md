@@ -1,7 +1,7 @@
 ---
 trigger: glob
 globs: "design-system/**/*.css, src/**/*.tsx, src/**/*.jsx, src/**/*.css, src/**/*.scss, components/**/*.tsx"
-description: Enforces Design System v2 rules: 8-point grid, single font family (Inter), Apple and Google standards, and tokens-only enforcement.
+description: Enforces Design System v2 rules: 8-point grid, single font family (DM Sans), Apple and Google standards, and tokens-only enforcement.
 ---
 
 # Design System & UI Implementation Rule (v2)
@@ -19,9 +19,9 @@ TrueLabel's visual design communicates credibility, transparency, restraint, and
 - Allowed literals: 0, 1px, 2px, 3px (borders and focus ring), percentages, and tokens.
 - Line-heights are multiples of 4px and come from `--lh-*`. Never write arbitrary or off-grid pixel values (e.g. 12px, 20px).
 
-## 3. Single Font Family: Inter
-- Only `var(--font-sans)` (Inter). No second family. No monospace font family. No icon font.
-- Registration numbers, batch codes, dates, and strengths use `.tl-code` or `.tl-numeric` (same family, tabular figures, slashed zero).
+## 3. Single Font Family: DM Sans
+- Only `var(--font-sans)` (`DM Sans`, matching `design-system/tokens.css`, `design-system/global.css`, and `design-system/README.md`). No second family. No monospace font family. No icon font.
+- Registration numbers, batch codes, dates, and strengths use `.tl-code` or `.tl-numeric` (same family; note bundled `@fontsource/dm-sans` lacks `tnum`/`zero` OpenType substitution tables as documented in `design-system/typography.css`).
 - Typography comes from roles: `--text-caption|label|body|title-3|title-2|title-1|display|code` with matching `--lh-*`.
 
 ## 4. Platform Standards & Touch Targets (WCAG 2.2 AA / Apple HIG / Material 3)

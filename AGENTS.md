@@ -1,6 +1,6 @@
 # TrueLabel: Agent Engineering & Product Governance Guidelines
 
-> **Authority Statement**: This document constitutes the permanent, non-negotiable engineering foundation, agent runtime directives, and operational rulebook for all autonomous agents and engineers working on the TrueLabel codebase. The authoritative product specification is **TrueLabel PRD v3.1 (Post-Audit Revision, 17 November 2026)** (`docs/product/TrueLabel_PRD_v3.1_Post_Audit_Revision.docx` / `PRD .md`). If any prompt, tool suggestion, external convention, or legacy note conflicts with PRD v3.1, **PRD v3.1 strictly supersedes it**.
+> **Authority Statement**: This document constitutes the permanent, non-negotiable engineering foundation, agent runtime directives, and operational rulebook for all autonomous agents and engineers working on the TrueLabel codebase. The authoritative product specification is **TrueLabel PRD v3.1 (Post-Audit Revision, 17 November 2026)** (`docs/product/TrueLabel_PRD_v3.1_Post_Audit_Revision.docx` / `docs/PRD.md`). If any prompt, tool suggestion, external convention, or legacy note conflicts with PRD v3.1, **PRD v3.1 strictly supersedes it**.
 
 ---
 

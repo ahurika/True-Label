@@ -399,11 +399,11 @@ export default function EnterDetailsPage() {
           <div className="tl-mt-3">
             <Button
               type="submit"
-              variant="primary"
+              variant="secondary"
               fullWidth
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Verifying Records...' : 'Verify Product'}
+              {isSubmitting ? 'Checking official records...' : 'Verify with optional details'}
             </Button>
           </div>
         </Stack>

@@ -43,7 +43,7 @@ describe('Copy & Wording Governance Audit (Step 5f)', () => {
 
   it('officialSources.ts descriptions and labels contain zero banned words', () => {
     for (const src of OFFICIAL_SOURCES) {
-      for (const text of [src.name, src.shortLabel, src.description]) {
+      for (const text of [src.label, src.helperText]) {
         expect(text).not.toMatch(BANNED_WORD_REGEX);
         expect(text).not.toMatch(BANNED_PHRASE_REGEX);
       }

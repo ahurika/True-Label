@@ -2296,4 +2296,47 @@ Secondary news sources may be used to discover potential alerts but never replac
 11. Do not introduce additional product scope without updating the PRD.
 12. Never sacrifice trust, safety or evidence integrity for a demonstration deadline.
 
+---
+
+# Appendix C: December 2026 Revision — NAFDAC Browser Handoff, `user_entered_official` Evidence Tier, Source Registry & Expiry Rules
+
+## C.1 Zero Outbound Automated NAFDAC Queries
+TrueLabel does not execute automated server-side or client-side HTTP queries, scraping, iframe embedding, or headless browser lookups against `*.nafdac.gov.ng` without formal written regulatory permission. All live NAFDAC provider adapters (`nafdac-greenbook-provider`, `nafdac-irims-provider`, `safety-alert-provider`) are gated behind the compile-time constant `NAFDAC_LIVE_LOOKUP = false` (never toggleable via environment variables). Automated unit and Playwright end-to-end suites fail if any request targets `nafdac.gov.ng` or its subdomains.
+
+## C.2 Guided Official Register Handoff & `user_entered_official` Evidence Tier
+When TrueLabel's curated statutory reference dataset does not contain a confirmed registration number (partial coverage), the result screen renders `Could not confirm` with plain-language explanation and presents the 3-step **Check it on NAFDAC** card (`OfficialCheckCard`):
+1. **Copy the number**: Copies the registration number to the clipboard (with a selectable-text `"Press and hold to copy"` fallback) without claiming the number is prefilled on NAFDAC's page.
+2. **Open NAFDAC's register**: Opens the verified category register (`NAPAMS` for non-drug categories, `Greenbook` for medicines) in a new browser tab (`target="_blank" rel="noopener noreferrer"`, accessible name states `"opens in a new tab"`).
+3. **Tell us what NAFDAC showed** (`OfficialCheckInput`): Records `registerSearched`, `outcome` (`found` | `not_found` | `unclear`), `productName`, `maker`, `status`, `expiresOn`, `exactNumberConfirmed`, and `enteredAt`.
+
+### Deterministic Verdict Rules for `OfficialCheckInput` (Evidence Tier: `user_entered_official`)
+1. **Safety alert precedence**: Any production-eligible exact batch or affected-pack public recall alert (`Priority 1`) always takes precedence over `OfficialCheckInput`.
+2. **Register-category match guardrail**: `greenbook` is valid for `medicine`; `napams` is valid for non-drug categories. If `registerSearched` does not match the product category, the engine returns `Could not confirm`.
+3. **`found` + active + identity match**: If `productName` and `maker` match the pack after normalization and similarity thresholds, and the status/expiry is not inactive or past, the engine returns `Registered and matches` with the copied-number reminder and mandatory attribution.
+4. **`found` + identity mismatch**: If `productName` or `maker` differs from the pack, the engine returns `Number problem` (*"NAFDAC's record for this number describes a different product or maker."*).
+5. **`found` + expired or inactive**: If NAFDAC's status is `expired` or `inactive`, or NAFDAC's registration expiry date is past, the engine returns `Number problem` citing NAFDAC's status/date.
+6. **`not_found` with confirmed coverage & exact-number attestation**:
+   - Absence from TrueLabel's **internal partial dataset alone** always returns `Could not confirm` (AGENTS.md §5.2 invariant preserved).
+   - A user-reported `not_found` from NAFDAC's own register returns `Number problem` (*"You reported that NAFDAC's register showed no record for this number."*) **only** when:
+     a) `registerSearched` matches the product category,
+     b) `registerCoverageConfirmedByCategory[category]` is `true` in `src/data/officialSources.ts` (currently confirmed: `food`, `beverage`, `water` on NAPAMS; `medicine` on Greenbook; unconfirmed categories `cosmetic`, `toothpaste`, `device`, `herbal`, `household`, `other` return `Could not confirm`), AND
+     c) the user ticks `"I typed exactly <NRN> and NAFDAC showed no record."`
+7. **`unclear`**: Returns `Could not confirm`.
+8. **Mandatory attribution everywhere**: Every verdict derived from `OfficialCheckInput` carries `evidenceTier: "user_entered_official"`, `enteredAt`, and `evidenceLabel: "Based on the NAFDAC result you entered on [date]"`, displayed on the result screen, share receipt, and server-recomputed read-only share page (`/shares/[token]`). User-entered free text is never persisted beyond the active session and 30-day share record.
+
+## C.3 Official Source Registry & 90-Day Human Verification Cycle
+- Only official sources listed in `src/data/officialSources.ts` may appear in the application. Third-party verification websites are prohibited.
+- Entries with `lastVerifiedOn: "UNVERIFIED"` (or blank/invalid ISO dates) are filtered out by `getVerifiedOfficialSources()` and never render.
+- A human reviewer must manually open and verify every active URL in a real browser at least once every **90 days** (no automated scripts against NAFDAC hosts).
+
+## C.4 Strict Pack Expiry Date Parsing
+- `Date.parse` fallback is strictly prohibited (preventing bare 6-digit strings such as `131026` from parsing as year `131026`).
+- Only explicit formats are accepted (`DD/MM/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`, `MM/YYYY`, `MM/YY`, `YYYY-MM-DD`, month names such as `13 Oct 2026` / `OCT 2026`, and bare digits of length `4` (`MMYY`), `6`, and `8`), bounded strictly to years `2000..2100`.
+- Month-only dates expire at the end of the calendar month (UTC).
+- Bare 6-digit dates (e.g. `131026`) where both `DDMMYY` and `YYMMDD` are valid calendar dates are treated as **ambiguous**: the UI displays both readings in plain words (`13 Oct 2026` vs `26 Oct 2013`), pre-selects the candidate falling inside `[today - 5 years, today + 10 years]`, evaluates against authoritative server UTC time, and displays an expired notice **above the verdict** when past.
+
+## C.5 Telemetry Events
+- `EventType` includes `official_check_opened` and `official_result_entered`.
+- Event payloads are validated with a strict schema that rejects all free-text and product-text properties (`productName`, `maker`, `registrationNumber`, notes).
+
 **End of document.**

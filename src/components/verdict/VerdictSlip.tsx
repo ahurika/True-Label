@@ -10,6 +10,7 @@ export interface VerdictSlipProps extends React.HTMLAttributes<HTMLDivElement> {
   title?: string;
   body?: string;
   showCaveat?: boolean;
+  caveatText?: string;
 }
 
 /**
@@ -28,6 +29,7 @@ export const VerdictSlip: React.FC<VerdictSlipProps> = ({
   title,
   body,
   showCaveat,
+  caveatText,
   className = '',
   children,
   ...props
@@ -70,7 +72,7 @@ export const VerdictSlip: React.FC<VerdictSlipProps> = ({
       </div>
       {body && <p className="tl-verdict-slip-body">{body}</p>}
       {children}
-      {shouldShowCaveat && <Caveat className="tl-mt-2" />}
+      {shouldShowCaveat && <Caveat text={caveatText} className="tl-mt-2" />}
     </div>
   );
 };

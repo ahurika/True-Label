@@ -321,8 +321,9 @@ export default function ResultPage() {
 
   // Verified official sources only (unverified entries never render)
   const verifiedSources = getVerifiedOfficialSources();
-  const alertsSource = verifiedSources.find((s) => s.id === 'nafdac_alerts');
-  const masSource = verifiedSources.find((s) => s.id === 'nafdac_mas');
+  const alertsSource = verifiedSources.find((s) => s.id === 'alerts');
+  const masSource = verifiedSources.find((s) => s.id === 'mas');
+  const reportSources = verifiedSources.filter((s) => s.kind === 'report');
 
   // Locally parsed GS1 barcode fields
   const traceParsed = (
@@ -352,10 +353,10 @@ export default function ResultPage() {
     >
       <Stack gap="default" className="tl-mt-2">
         <div className="tl-caption tl-text-muted">
-          Packaging check · {pack.isManuallyEntered ? 'Manual entry' : 'Photo scan'}
+          {pack.isManuallyEntered ? 'Result. Typed number' : 'Result. Photo scan'}
         </div>
 
-        <h1 className="tl-display">The available evidence</h1>
+        <h1 className="tl-display">What we found</h1>
 
         {/* 1. EXPIRED NOTICE & AMBIGUOUS DATE FORMAT PROMPT (ABOVE VERDICT) */}
         {expirySummary?.isAmbiguous && expirySummary.alternativeReadings && (
@@ -484,6 +485,11 @@ export default function ResultPage() {
           title={cleanHeading}
           body={result.explanation || result.summary}
           showCaveat={result.mandatoryCaveat}
+          caveatText={
+            result.evidenceTier === 'user_entered_official'
+              ? 'A registration number can be copied onto another pack. Compare this pack with what NAFDAC shows.'
+              : undefined
+          }
         >
           {result.evidenceLabel && (
             <p
@@ -746,7 +752,7 @@ export default function ResultPage() {
               </div>
             )}
 
-            {effectiveCategory === 'medicine' && !result.authenticationNotice && masSource && (
+            {effectiveCategory === 'medicine' && !result.authenticationNotice && masSource && masSource.url && (
               <div>
                 <p className="tl-caption tl-text-muted">
                   Some medicines carry a scratch-off SMS panel under NAFDAC’s Mobile Authentication Service. Follow the shortcode printed next to the panel if present.
@@ -755,7 +761,7 @@ export default function ResultPage() {
                   href={masSource.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Read ${masSource.shortLabel} guide (opens in a new tab)`}
+                  aria-label={`Read ${masSource.label} guide, opens in a new tab`}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -765,12 +771,12 @@ export default function ResultPage() {
                     textDecoration: 'underline',
                   }}
                 >
-                  Read {masSource.shortLabel} guide (opens in a new tab)
+                  Read {masSource.label} guide
                 </a>
               </div>
             )}
 
-            {alertsSource && (
+            {alertsSource && alertsSource.url && (
               <div>
                 <p className="tl-caption tl-text-muted">
                   TrueLabel checked its curated recall index. You can also browse NAFDAC’s published alerts directly.
@@ -779,7 +785,7 @@ export default function ResultPage() {
                   href={alertsSource.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Browse ${alertsSource.shortLabel} (opens in a new tab)`}
+                  aria-label={`Browse ${alertsSource.label}, opens in a new tab`}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -789,7 +795,7 @@ export default function ResultPage() {
                     textDecoration: 'underline',
                   }}
                 >
-                  Browse {alertsSource.shortLabel} (opens in a new tab)
+                  Browse {alertsSource.label}
                 </a>
               </div>
             )}
@@ -847,8 +853,27 @@ export default function ResultPage() {
               Report a concern
             </h2>
             <p className="tl-caption tl-text-muted">
-              If the printed details conflict with NAFDAC’s register or match a recall notice, report the pack.
+              If the printed details conflict with NAFDAC’s register or match a recall notice, report the pack directly to NAFDAC or submit a note here.
             </p>
+            {reportSources.map(
+              (rep) =>
+                rep.url && (
+                  <a
+                    key={rep.id}
+                    href={rep.url}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      minHeight: 'var(--size-target)',
+                      color: 'var(--color-link)',
+                      fontWeight: 600,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {rep.label}
+                  </a>
+                )
+            )}
             <Link
               href="/report"
               className="tl-btn tl-btn-secondary tl-w-full"
@@ -866,7 +891,8 @@ export default function ResultPage() {
         </Surface>
 
         <p className="tl-caption tl-text-muted" style={{ textAlign: 'center', margin: 'var(--space-1) 0' }}>
-          TrueLabel compares what is printed on the pack against available NAFDAC records and public recall notices. It does not inspect what is inside the pack.
+          Checked against TrueLabel&apos;s reference list. It covers only some products. Last updated{' '}
+          {formatIsoDateShort(result.sourceMetadata?.lastVerifiedAt)}.
         </p>
 
         <Stack gap="tight" className="tl-mt-2">

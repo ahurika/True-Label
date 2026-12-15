@@ -1,38 +1,75 @@
 import { ProductCategory } from '@/domain/types';
 
-export type OfficialSourceId = 'napams' | 'greenbook' | 'nafdac_alerts' | 'nafdac_mas';
+export type OfficialSourceId =
+  | 'napams'
+  | 'greenbook'
+  | 'alerts'
+  | 'mas'
+  | 'report-phone'
+  | 'report-email'
+  | 'prascor-sms';
+
+export type OfficialSourceKind = 'register' | 'alerts' | 'scratch' | 'report';
 
 export interface OfficialSourceEntry {
   id: OfficialSourceId;
-  name: string;
-  shortLabel: string;
-  url: string;
-  description: string;
-  categories: ProductCategory[];
+  label: string;
+  url?: string;
+  appliesTo: ProductCategory[];
+  kind: OfficialSourceKind;
+  helperKey: string;
+  helperText: string;
   /**
-   * ISO date (YYYY-MM-DD) when a human reviewer last opened and verified this official link.
-   * Entries without a valid verifiedAt date NEVER render in the UI or handoff flow.
+   * ISO date (YYYY-MM-DD) when a human reviewer last opened and verified this official link,
+   * or "UNVERIFIED" / null when awaiting manual verification.
+   * Entries without a valid ISO date NEVER render in the UI.
    */
-  verifiedAt: string | null;
-  verifiedBy?: string;
+  lastVerifiedOn: string | null;
+  verifiedBy: string;
   registerCoverageConfirmedByCategory: Partial<Record<ProductCategory, boolean>>;
 }
 
+const ALL_CATEGORIES: ProductCategory[] = [
+  'food',
+  'beverage',
+  'water',
+  'cosmetic',
+  'toothpaste',
+  'device',
+  'herbal',
+  'household',
+  'medicine',
+  'other',
+];
+
+const NON_DRUG_CATEGORIES: ProductCategory[] = [
+  'food',
+  'beverage',
+  'water',
+  'cosmetic',
+  'toothpaste',
+  'device',
+  'herbal',
+  'household',
+  'other',
+];
+
 /**
- * Approved Nigerian official source registry.
+ * Approved Nigerian official source registry (docs/NAFDAC_HANDOFF_FIX.md Section 5).
  * Third-party verification sites are strictly forbidden.
- * Every source must carry a valid verifiedAt date before rendering.
+ * Any entry with lastVerifiedOn: "UNVERIFIED" (or invalid date) must never render.
  */
 export const OFFICIAL_SOURCES: readonly OfficialSourceEntry[] = [
   {
     id: 'napams',
-    name: 'NAFDAC Product Registration Portal (NAPAMS)',
-    shortLabel: 'NAFDAC register (NAPAMS)',
+    label: 'NAFDAC register (NAPAMS)',
     url: 'https://registration.nafdac.gov.ng/Home#verify',
-    description: 'Official NAFDAC verification page for food, beverage, water, and general regulated packs.',
-    categories: ['food', 'beverage', 'water', 'cosmetic', 'toothpaste', 'device', 'herbal', 'household', 'other'],
-    verifiedAt: '2026-12-15',
-    verifiedBy: 'product-owner-manual-check',
+    appliesTo: NON_DRUG_CATEGORIES,
+    kind: 'register',
+    helperKey: 'official.napams.helper',
+    helperText: 'Paste the number into the box that says Enter the NAFDAC Number.',
+    lastVerifiedOn: '2026-12-15',
+    verifiedBy: 'owner',
     registerCoverageConfirmedByCategory: {
       food: true,
       beverage: true,
@@ -47,50 +84,95 @@ export const OFFICIAL_SOURCES: readonly OfficialSourceEntry[] = [
   },
   {
     id: 'greenbook',
-    name: 'NAFDAC Green Book (Registered Medicines)',
-    shortLabel: 'NAFDAC Greenbook',
+    label: 'NAFDAC Greenbook',
     url: 'https://greenbook.nafdac.gov.ng/',
-    description: 'Official NAFDAC searchable register of approved human medicines.',
-    categories: ['medicine'],
-    verifiedAt: '2026-12-15',
-    verifiedBy: 'product-owner-manual-check',
+    appliesTo: ['medicine'],
+    kind: 'register',
+    helperKey: 'official.greenbook.helper',
+    helperText: 'Search by registration number or product name.',
+    lastVerifiedOn: '2026-12-15',
+    verifiedBy: 'owner',
     registerCoverageConfirmedByCategory: {
       medicine: true,
     },
   },
   {
-    id: 'nafdac_alerts',
-    name: 'NAFDAC Public Recalls and Safety Alerts',
-    shortLabel: 'NAFDAC safety alerts',
+    id: 'alerts',
+    label: 'NAFDAC recalls and alerts',
     url: 'https://nafdac.gov.ng/category/recalls-and-alerts/',
-    description: 'Official NAFDAC recall and safety warning notices.',
-    categories: ['medicine', 'food', 'beverage', 'water', 'cosmetic', 'toothpaste', 'device', 'herbal', 'household', 'other'],
-    verifiedAt: '2026-12-15',
-    verifiedBy: 'product-owner-manual-check',
+    appliesTo: ALL_CATEGORIES,
+    kind: 'alerts',
+    helperKey: 'official.alerts.helper',
+    helperText: 'Browse official NAFDAC public recall and safety alert notices.',
+    lastVerifiedOn: 'UNVERIFIED',
+    verifiedBy: '',
     registerCoverageConfirmedByCategory: {},
   },
   {
-    id: 'nafdac_mas',
-    name: 'NAFDAC Mobile Authentication Service (MAS)',
-    shortLabel: 'NAFDAC scratch-code scheme',
+    id: 'mas',
+    label: 'NAFDAC Mobile Authentication Service (MAS)',
     url: 'https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/',
-    description: 'Official NAFDAC guide to SMS scratch-code verification on participating medicines.',
-    categories: ['medicine'],
-    verifiedAt: '2026-12-15',
-    verifiedBy: 'product-owner-manual-check',
+    appliesTo: ['medicine'],
+    kind: 'scratch',
+    helperKey: 'official.mas.helper',
+    helperText: 'Check scratch-code guidance on participating medicine packs.',
+    lastVerifiedOn: 'UNVERIFIED',
+    verifiedBy: '',
+    registerCoverageConfirmedByCategory: {},
+  },
+  {
+    id: 'report-phone',
+    label: 'NAFDAC complaints line 0800-1-623322',
+    url: 'tel:08001623322',
+    appliesTo: ALL_CATEGORIES,
+    kind: 'report',
+    helperKey: 'official.report.phone',
+    helperText: 'Call NAFDAC toll-free to report a suspicious pack.',
+    lastVerifiedOn: '2026-12-15',
+    verifiedBy: 'owner',
+    registerCoverageConfirmedByCategory: {},
+  },
+  {
+    id: 'report-email',
+    label: 'sf.alert@nafdac.gov.ng',
+    url: 'mailto:sf.alert@nafdac.gov.ng',
+    appliesTo: ALL_CATEGORIES,
+    kind: 'report',
+    helperKey: 'official.report.email',
+    helperText: 'Email NAFDAC pharmacovigilance and enforcement.',
+    lastVerifiedOn: '2026-12-15',
+    verifiedBy: 'owner',
+    registerCoverageConfirmedByCategory: {},
+  },
+  {
+    id: 'prascor-sms',
+    label: 'NAFDAC PRASCOR SMS 20543',
+    appliesTo: ['medicine'],
+    kind: 'report',
+    helperKey: 'official.report.prascor',
+    helperText: 'Report adverse medicine reactions via PRASCOR SMS.',
+    lastVerifiedOn: 'UNVERIFIED',
+    verifiedBy: '',
     registerCoverageConfirmedByCategory: {},
   },
 ] as const;
 
-export function hasValidVerifiedDate(entry: Pick<OfficialSourceEntry, 'verifiedAt'>): boolean {
-  if (!entry.verifiedAt || !entry.verifiedAt.trim()) return false;
-  const parsed = Date.parse(entry.verifiedAt);
+const ISO_DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function hasValidVerifiedDate(
+  entry: Pick<OfficialSourceEntry, 'lastVerifiedOn'>
+): boolean {
+  if (!entry.lastVerifiedOn) return false;
+  const trimmed = entry.lastVerifiedOn.trim();
+  if (!trimmed || trimmed.toUpperCase() === 'UNVERIFIED') return false;
+  if (!ISO_DATE_ONLY_REGEX.test(trimmed)) return false;
+  const parsed = Date.parse(`${trimmed}T00:00:00Z`);
   return !isNaN(parsed);
 }
 
 /**
- * Returns only official sources with a valid verifiedAt date.
- * Unverified entries must never render in the UI.
+ * Returns only official sources with a valid ISO lastVerifiedOn date.
+ * Unverified entries ("UNVERIFIED", null, blank, invalid) never render in the UI.
  */
 export function getVerifiedOfficialSources(
   sources: readonly OfficialSourceEntry[] = OFFICIAL_SOURCES
@@ -112,7 +194,7 @@ export function getOfficialRegisterForCategory(
 } | null {
   const verified = getVerifiedOfficialSources(sources);
   const expectedRegister: 'greenbook' | 'napams' = category === 'medicine' ? 'greenbook' : 'napams';
-  const match = verified.find((s) => s.id === expectedRegister);
+  const match = verified.find((s) => s.id === expectedRegister && s.kind === 'register');
   if (!match) return null;
 
   return {

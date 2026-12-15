@@ -90,9 +90,25 @@ export default async function SharedResultPage({
         {/* Verdict Slip */}
         <VerdictSlip
           verdict={verdictResult.verdict}
-          title={verdictResult.displayLabel}
+          title={
+            verdictResult.verdict === 'registry_match' ||
+            verdictResult.verdict === 'registration_verified'
+              ? 'Registered and matches'
+              : verdictResult.verdict === 'registration_discrepancy' ||
+                  verdictResult.verdict === 'suspicious_discrepancy'
+                ? 'Number problem'
+                : verdictResult.verdict === 'alert_match' ||
+                    verdictResult.verdict === 'safety_alert'
+                  ? 'Matches a NAFDAC alert'
+                  : 'Could not confirm'
+          }
           body={verdictResult.explanation}
           showCaveat={verdictResult.mandatoryCaveat}
+          caveatText={
+            verdictResult.evidenceTier === 'user_entered_official'
+              ? 'A registration number can be copied onto another pack. Compare this pack with what NAFDAC shows.'
+              : undefined
+          }
         />
 
         {evidenceLabel && (

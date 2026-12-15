@@ -144,8 +144,8 @@ describe('6 Evidence-Based Consumer Verdicts & Plain-Language Copy', () => {
 
     expect(result.verdict).toBe('could_not_verify');
     expect(result.displayLabel).toBe('Could not verify from available records');
-    expect(result.summary).toContain("We do not have a matching record for number 04-9999 in TrueLabel's reference list yet");
-    expect(result.summary).toContain("That does not mean the pack is unregistered");
+    expect(result.summary).toContain('We could not check 04-9999 ourselves');
+    expect(result.summary).toContain('not a sign that the product is unregistered');
   });
 
   // 6. Verdict 6: registration_verified
