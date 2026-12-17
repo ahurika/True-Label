@@ -99,14 +99,25 @@ describe('Deterministic Verdict Engine (PRD v3.1 Section 5)', () => {
   });
 
   describe('Priority 2: Number problem -> Verdict 3', () => {
-    it('returns Verdict 3 if registration number is malformed or empty', () => {
+    it('returns Verdict 3 if registration number is malformed', () => {
       const badInput: ConfirmedPackInput = {
         ...baseInput,
-        registrationNumber: '',
+        registrationNumber: '12',
       };
       const result = evaluateVerdict(badInput, null, baseRegistryRecord);
       expect(result.verdictNumber).toBe(3);
       expect(result.verdictDefinition.title).toBe('Number problem');
+    });
+
+    it('returns Verdict 4 (Could not confirm) if registration number is empty (name-only search)', () => {
+      const emptyNumInput: ConfirmedPackInput = {
+        ...baseInput,
+        registrationNumber: '',
+        isNumberConfirmedByUser: false,
+      };
+      const result = evaluateVerdict(emptyNumInput, null, baseRegistryRecord);
+      expect(result.verdictNumber).toBe(4);
+      expect(result.verdict).toBe('could_not_confirm');
     });
 
     it('returns Verdict 3 if matched record is explicitly inactive/expired', () => {

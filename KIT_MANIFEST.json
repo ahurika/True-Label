@@ -20,7 +20,7 @@
       { "path": "AGENTS.md", "description": "Permanent root directives and product governance rules for agents" },
       { "path": "README.md", "description": "High-level foundation kit overview, quickstart, and engineering invariants" },
       { "path": "KIT_MANIFEST.json", "description": "Machine-readable inventory of all foundation kit files and metadata" },
-      { "path": "PRD .md", "description": "Direct Markdown reference export of revised PRD v3.1" }
+      { "path": "docs/PRD.md", "description": "Direct Markdown reference export of revised PRD" }
     ],
     "productSpecification": [
       { "path": "docs/product/TrueLabel_PRD_v3.1_Post_Audit_Revision.docx", "description": "Primary authoritative DOCX specification (v3.1 Post-Audit Revision)" }

@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: [".github/**/*.yml", "vercel.json", "src/lib/observability/**/*.ts", "src/lib/logger/**/*.ts", "scripts/**/*.sh", "scripts/**/*.ts"]
+globs: ".github/**/*.yml, vercel.json, src/lib/observability/**/*.ts, src/lib/logger/**/*.ts, scripts/**/*.sh, scripts/**/*.ts"
 description: Governs CI/CD pipelines, Vercel deployments, logging hygiene, and operational spend caps
 ---
 

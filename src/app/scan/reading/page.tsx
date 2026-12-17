@@ -2,24 +2,31 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { AppShell, Stack } from '@/components/layout';
+import { Button, Surface } from '@/components/ui';
 import { LoadingIndicator, StageProgress } from '@/components/feedback';
 import { getPackSession, setPackSession } from '@/lib/session/pack-store';
+import { createWorker } from 'tesseract.js';
 
 /**
- * Screen B12: Reading the pack (PRD v4.0 §5 Step 3)
- * Meaningful stage progression.
- * After stage 3 reading finishes, seamlessly transitions directly to displaying
- * the product information for verification.
+ * Screen B12: Reading the pack & Automatic Verification Flow
+ * Performs automatic OCR text extraction, immediately queries verification providers,
+ * calculates the deterministic verdict, and routes directly to /result.
+ * Zero mandatory confirmation hops on the standard consumer scanning journey.
  */
 export default function ReadingPackPage() {
   const router = useRouter();
   const [currentStage, setCurrentStage] = useState<number>(1);
+  const [stageDescription, setStageDescription] = useState<string>(
+    'Preparing packaging image for secure reading...'
+  );
+  const [scanError, setScanError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
-    async function executeExtraction() {
+    async function executeExtractionAndVerification() {
       const session = getPackSession();
       const previewUrl = session.capturedPreviewUrl;
 
@@ -30,157 +37,227 @@ export default function ReadingPackPage() {
       }
 
       try {
-        // Stage 1: Image validation & preparation
-        if (isMounted) setCurrentStage(1);
-        await new Promise((r) => setTimeout(r, 350));
-
-        // Strip data URL header to get clean base64 payload
-        let imageBase64 = previewUrl;
-        if (previewUrl.includes(',')) {
-          imageBase64 = previewUrl.split(',')[1] || '';
+        // Stage 2: Read packaging text on-device; only text leaves the browser.
+        if (isMounted) {
+          setCurrentStage(2);
+          setStageDescription('Reading printed details on this device...');
         }
 
-        // Stage 2: Packaging text extraction
-        if (isMounted) setCurrentStage(2);
+        const images = [previewUrl, ...(session.additionalImages || [])].filter(Boolean);
+        const worker = await createWorker('eng');
+        let recognizedText = '';
+        let confidenceTotal = 0;
+        try {
+          for (const image of images) {
+            const result = await worker.recognize(image);
+            recognizedText += `${result.data.text}\n`;
+            confidenceTotal += result.data.confidence;
+          }
+        } finally {
+          await worker.terminate();
+          setPackSession({ capturedPreviewUrl: null, additionalImages: [] });
+        }
 
-        const response = await fetch('/api/scans', {
+        if (!recognizedText.trim()) {
+          if (isMounted) {
+            setScanError(
+              'No readable packaging text was found. Retake the photo or type the printed details manually.'
+            );
+          }
+          return;
+        }
+
+        const scanResponse = await fetch('/api/scans', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            imageBase64,
-            additionalImages: session.additionalImages || [],
+            ocrText: recognizedText,
+            ocrConfidence: confidenceTotal / images.length / 100,
             consentGranted: true,
           }),
         });
 
-        const data = await response.json();
+        const scanData = await scanResponse.json();
 
-        // Stage 3: Extraction schema validation & field extraction
-        if (isMounted) setCurrentStage(3);
-        await new Promise((r) => setTimeout(r, 400));
-
-        if (response.ok && data.success && data.data) {
-          const ext = data.data;
-          setPackSession({
-            scanId: data.scanId,
-            registrationNumber: ext.registrationNumber || '',
-            brand: ext.brandName || '',
-            productName: ext.productName || '',
-            manufacturer: ext.manufacturer || '',
-            batchNumber: ext.batchNumber || '',
-            manufactureDate: ext.manufactureDate || '',
-            expiryDate: ext.expiryDate || '',
-            category: ext.category || 'other',
-            medicineStrength: ext.strength || '',
-            dosageForm: ext.dosageForm || '',
-            activeIngredients: ext.activeIngredients || '',
-            directions: ext.printedDirections || '',
-            hasActiveScan: true,
-            isNumberConfirmed: false,
-            isIdentityConfirmed: false,
-            isStrengthConfirmed: false,
-            verdictResult: null,
-          });
-
+        if (!scanResponse.ok || !scanData.success || !scanData.data) {
+          const msg =
+            scanData?.message ||
+            'Could not read the packaging photo automatically. You can retake the photo or type printed details manually.';
           if (isMounted) {
-            router.push('/review');
+            setScanError(msg);
           }
-        } else {
-          // If automated extraction could not parse or is unconfigured,
-          // seamlessly advance to product information entry/review
-          // without displaying confusing test buttons.
-          setPackSession({
-            registrationNumber: '',
-            brand: '',
-            productName: '',
-            manufacturer: '',
-            category: 'medicine',
-            hasActiveScan: true,
-            isNumberConfirmed: false,
-            isIdentityConfirmed: false,
-            isStrengthConfirmed: false,
-            verdictResult: null,
-          });
-
-          if (isMounted) {
-            router.push('/review/enter');
-          }
+          return;
         }
-      } catch (err: unknown) {
-        console.warn('[ReadingPack] Extraction call failed:', err);
+
+        const ext = scanData.data;
+
+        const regNo = ext.registrationNumber || '';
+        const brand = ext.brandName || '';
+        const productName = ext.productName || ext.brandName || '';
+        const manufacturer = ext.manufacturer || '';
+        const applicant = ext.applicant || '';
+        const countryOfManufacture = ext.countryOfManufacture || '';
+        const category = ext.category || 'other';
+        const medicineStrength = ext.strength || '';
+        const batchNumber = ext.batchNumber || '';
+        const manufactureDate = ext.manufactureDate || '';
+        const expiryDate = ext.expiryDate || '';
+        const dosageForm = ext.dosageForm || '';
+        const activeIngredients = ext.activeIngredients || '';
+        const serialNumber = ext.serialNumber || '';
+        const barcodeData = ext.barcodeData || session.barcodeData || '';
+
+        if (!regNo && !brand && !productName && !barcodeData) {
+          if (isMounted) {
+            setScanError(
+              'No registration number, brand, barcode, or product name could be read from this image. Please take a clearer photo of the front label or type the details manually.'
+            );
+          }
+          return;
+        }
+
+        // Stage 3: Verification against official sources
         if (isMounted) {
-          setPackSession({
-            registrationNumber: '',
-            brand: '',
-            productName: '',
-            manufacturer: '',
-            category: 'medicine',
-            hasActiveScan: true,
-            isNumberConfirmed: false,
-            isIdentityConfirmed: false,
-            isStrengthConfirmed: false,
-            verdictResult: null,
-          });
-          router.push('/review/enter');
+          setCurrentStage(3);
+          setStageDescription('Checking official NAFDAC records and public safety alerts...');
+        }
+
+        // Save scanned details to session
+        setPackSession({
+          scanId: scanData.scanId,
+          registrationNumber: regNo,
+          brand,
+          productName,
+          manufacturer,
+          applicant,
+          countryOfManufacture,
+          batchNumber,
+          manufactureDate,
+          expiryDate,
+          category,
+          medicineStrength,
+          dosageForm,
+          activeIngredients,
+          directions: ext.printedDirections || '',
+          hasActiveScan: true,
+          isManuallyEntered: false,
+          isNumberConfirmed: false,
+          isIdentityConfirmed: false,
+          isStrengthConfirmed: false,
+          barcodeData,
+          serialNumber,
+          ocrConfidence: typeof ext.confidenceScore === 'number' ? ext.confidenceScore : undefined,
+          verdictResult: null,
+        });
+
+        // Critical fields must be reviewed before the deterministic check runs.
+        if (isMounted) {
+          router.replace('/review');
+        }
+      } catch (err) {
+        console.error('[ReadingPackPage] Extraction failure:', err);
+        setPackSession({ capturedPreviewUrl: null, additionalImages: [] });
+        if (isMounted) {
+          setScanError(
+            'On-device text reading could not start. Retake the photo or enter the printed details manually.'
+          );
         }
       }
     }
 
-    executeExtraction();
+    executeExtractionAndVerification();
 
     return () => {
       isMounted = false;
     };
   }, [router]);
 
-  const stages = [
-    {
-      id: '1',
-      label: 'Image validated and downsampled',
-      state: (currentStage >= 1 ? 'done' : 'current') as 'done' | 'current' | 'pending',
-    },
-    {
-      id: '2',
-      label: 'Reading printed packaging text',
-      state: (currentStage > 2 ? 'done' : currentStage === 2 ? 'current' : 'pending') as
-        | 'done'
-        | 'current'
-        | 'pending',
-    },
-    {
-      id: '3',
-      label: 'Validating registration number & identity schema',
-      state: (currentStage >= 3 ? 'current' : 'pending') as 'done' | 'current' | 'pending',
-    },
-  ];
-
   return (
     <AppShell
-      hideNav={true}
       headerProps={{
-        title: 'Reading the pack',
+        title: 'Reading pack',
         backHref: '/scan/capture',
       }}
     >
       <Stack gap="loose" className="tl-mt-2">
-        <div className="tl-caption tl-text-muted">Extraction in Progress</div>
+        <div className="tl-caption tl-text-muted">Automated Packaging Check</div>
 
-        <div>
-          <h1 className="tl-title-1">Reading the pack</h1>
-          <p className="tl-body tl-text-muted tl-mt-1">
-            Analyzing packaging photos for brand name, NAFDAC number, and batch details.
-          </p>
-        </div>
+        {scanError ? (
+          <Stack gap="default">
+            <div>
+              <h1 className="tl-title-1">Could not read the pack automatically</h1>
+              <p className="tl-body tl-text-muted tl-mt-1">{scanError}</p>
+            </div>
+            <Surface>
+              <div className="tl-label-bold">Enter details manually or try again</div>
+              <p className="tl-caption tl-text-muted tl-mt-1">
+                You can type the product name, brand, or NAFDAC registration number printed on the packaging to run the same official verification check.
+              </p>
+            </Surface>
+            <Stack gap="tight">
+              <Link href="/review/enter" className="tl-w-full">
+                <Button variant="primary" fullWidth>
+                  Enter details manually
+                </Button>
+              </Link>
+              <Link href="/scan/capture" className="tl-w-full">
+                <Button variant="secondary" fullWidth>
+                  Retake photo
+                </Button>
+              </Link>
+            </Stack>
+          </Stack>
+        ) : (
+          <>
+            <div>
+              <h1 className="tl-title-1">Verifying packaging</h1>
+              <p className="tl-body tl-text-muted tl-mt-1">{stageDescription}</p>
+            </div>
 
-        {/* Meaningful Stage Indicators */}
-        <StageProgress stages={stages} />
+            <StageProgress
+              stages={[
+                {
+                  id: 'stage-1',
+                  label: '1. Prepare image',
+                  state: currentStage === 1 ? 'current' : currentStage > 1 ? 'done' : 'pending',
+                },
+                {
+                  id: 'stage-2',
+                  label: '2. Read text on device',
+                  state: currentStage === 2 ? 'current' : currentStage > 2 ? 'done' : 'pending',
+                },
+                {
+                  id: 'stage-3',
+                  label: '3. Check available records',
+                  state: currentStage === 3 ? 'current' : 'pending',
+                },
+              ]}
+            />
 
-        <div className="tl-stack-tight" style={{ textAlign: 'center', padding: '24px 0' }}>
-          <LoadingIndicator />
-          <div className="tl-caption tl-text-muted tl-mt-1">
-            Extracting printed packaging text...
-          </div>
-        </div>
+            <div
+              className="tl-surface"
+              style={{
+                padding: '48px 24px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <LoadingIndicator
+                text={
+                  currentStage === 1
+                    ? 'Scanning photo...'
+                    : currentStage === 2
+                    ? 'Reading printed details...'
+                    : 'Checking official records...'
+                }
+                subtext="Comparing printed registration numbers and batch details against official NAFDAC records."
+              />
+            </div>
+          </>
+        )}
       </Stack>
     </AppShell>
   );

@@ -21,7 +21,7 @@ export default async function SharedResultPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const share = getShareRecordByToken(token);
+  const share = await getShareRecordByToken(token);
 
   if (!share || share.isExpired) {
     return (
@@ -64,7 +64,14 @@ export default async function SharedResultPage({
   }
 
   const { confirmedPack, verdictResult } = share;
-  const isRegistered = verdictResult.verdict === 'registry_match';
+  const isRegistered =
+    verdictResult.verdict === 'registry_match' ||
+    verdictResult.verdict === 'registration_verified';
+  const evidenceLabel =
+    verdictResult.evidenceLabel ||
+    (verdictResult.enteredAt
+      ? `Based on the NAFDAC result you entered on ${new Date(verdictResult.enteredAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+      : null);
 
   return (
     <AppShell
@@ -75,7 +82,7 @@ export default async function SharedResultPage({
     >
       <Stack gap="default" className="tl-mt-2">
         <div className="tl-caption tl-text-muted">
-          Read-Only Shared Verification Check · Valid for 30 days
+          Read-only shared verification check · Valid for 30 days
         </div>
 
         <h1 className="tl-display">Shared packaging check</h1>
@@ -83,10 +90,34 @@ export default async function SharedResultPage({
         {/* Verdict Slip */}
         <VerdictSlip
           verdict={verdictResult.verdict}
-          title={verdictResult.displayLabel}
+          title={
+            verdictResult.verdict === 'registry_match' ||
+            verdictResult.verdict === 'registration_verified'
+              ? 'Registered and matches'
+              : verdictResult.verdict === 'registration_discrepancy' ||
+                  verdictResult.verdict === 'suspicious_discrepancy'
+                ? 'Number problem'
+                : verdictResult.verdict === 'alert_match' ||
+                    verdictResult.verdict === 'safety_alert'
+                  ? 'Matches a NAFDAC alert'
+                  : 'Could not confirm'
+          }
           body={verdictResult.explanation}
           showCaveat={verdictResult.mandatoryCaveat}
+          caveatText={
+            verdictResult.evidenceTier === 'user_entered_official'
+              ? 'A registration number can be copied onto another pack. Compare this pack with what NAFDAC shows.'
+              : undefined
+          }
         />
+
+        {evidenceLabel && (
+          <div className="tl-surface">
+            <div className="tl-caption tl-text-strong" data-testid="share-evidence-label">
+              {evidenceLabel}
+            </div>
+          </div>
+        )}
 
         <NumberPlate value={confirmedPack.registrationNumber} />
 
@@ -98,7 +129,15 @@ export default async function SharedResultPage({
           {confirmedPack.manufacturer && (
             <SpecRow term="Manufacturer" value={confirmedPack.manufacturer} />
           )}
-          <SpecRow term="Category" value={confirmedPack.category.toUpperCase()} />
+          {confirmedPack.applicant && (
+            <SpecRow term="Applicant / holder" value={confirmedPack.applicant} />
+          )}
+          <SpecRow
+            term="Category"
+            value={
+              confirmedPack.category.charAt(0).toUpperCase() + confirmedPack.category.slice(1).toLowerCase()
+            }
+          />
           {confirmedPack.batchNumber && (
             <SpecRow term="Batch / code" value={confirmedPack.batchNumber} />
           )}
@@ -113,7 +152,7 @@ export default async function SharedResultPage({
         {/* Mandatory Copied-Number Invariant */}
         {isRegistered && (
           <div className="tl-caveat">
-            <strong>Mandatory Caveat:</strong> A matching registration record does not prove that the physical contents of this pack are genuine or safe. Counterfeiters frequently copy authentic registration numbers onto fake packaging.
+            <strong>Important reminder:</strong> A registered number can appear on a copied pack. This check compares available records and does not inspect what is inside the pack.
           </div>
         )}
 

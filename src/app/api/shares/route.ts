@@ -1,38 +1,56 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createShareRecord } from '@/lib/server/share-store';
 import { getScanRecord } from '@/lib/server/scan-store';
-import { ConfirmedPackInput } from '@/domain/types';
+import { ConfirmedPackInput, ProductCategory } from '@/domain/types';
+import { OfficialCheckInputSchema } from '@/domain/official-check';
+import { VerificationOrchestrator } from '@/domain/providers/verification-orchestrator';
 import { CombinedVerdictResult } from '@/domain/verdict-engine';
 
 export const runtime = 'nodejs';
 
 const ShareRequestSchema = z.object({
   scanId: z.string().optional(),
+  preferConsumerVerdicts: z.boolean().optional(),
   confirmedPack: z
     .object({
       registrationNumber: z.string(),
       brand: z.string(),
       productName: z.string(),
       manufacturer: z.string().optional(),
-      category: z.string(),
+      applicant: z.string().optional(),
+      category: z.enum([
+        'medicine',
+        'food',
+        'beverage',
+        'water',
+        'cosmetic',
+        'toothpaste',
+        'device',
+        'herbal',
+        'household',
+        'other',
+      ]),
       medicineStrength: z.string().optional(),
       dosageForm: z.string().optional(),
       batchNumber: z.string().optional(),
       expiryDate: z.string().optional(),
+      expiryFormatPreference: z.enum(['DDMMYY', 'YYMMDD', 'DDMMYYYY', 'YYYYMMDD']).optional(),
       isManuallyEntered: z.boolean().optional(),
       isNumberConfirmedByUser: z.boolean().default(true),
       isIdentityConfirmedByUser: z.boolean().default(true),
+      isStrengthConfirmedByUser: z.boolean().optional(),
+      officialCheck: OfficialCheckInputSchema.optional(),
     })
     .optional(),
-  verdictResult: z.any().optional(),
 });
 
 /**
- * POST /api/shares (PRD v4.0 §16.4 & §11)
- * Creates a server-held read-only share record from validated scan data.
+ * POST /api/shares
+ * Creates a server-held read-only share record.
+ * Whenever confirmedPack/officialCheck is supplied, the server recomputes
+ * the deterministic verdict from inputs so client claims are never trusted blindly.
  * Zero photographs and zero personal data are persisted.
- * High-entropy token with 30-day expiry.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -50,17 +68,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { scanId, confirmedPack, verdictResult } = validation.data;
+    const { scanId, confirmedPack, preferConsumerVerdicts } = validation.data;
 
-    let packData = confirmedPack;
-    let verdictData = verdictResult;
+    let packData: ConfirmedPackInput | undefined = confirmedPack
+      ? ({
+          ...confirmedPack,
+          category: confirmedPack.category as ProductCategory,
+        } as ConfirmedPackInput)
+      : undefined;
+    let verdictData: CombinedVerdictResult | undefined;
 
-    if (scanId) {
-      const scan = getScanRecord(scanId);
+    if (scanId && !packData) {
+      const scan = await getScanRecord(scanId);
       if (scan && scan.confirmedInput && scan.verdictResult) {
         packData = scan.confirmedInput;
         verdictData = scan.verdictResult;
       }
+    } else if (packData) {
+      // Server always recomputes deterministically from inputs (including OfficialCheckInput)
+      const orchestrator = new VerificationOrchestrator();
+      verdictData = await orchestrator.verify(
+        {
+          scanId,
+          registrationNumber: packData.registrationNumber,
+          isNumberConfirmedByUser: packData.isNumberConfirmedByUser,
+          brand: packData.brand,
+          productName: packData.productName,
+          manufacturer: packData.manufacturer,
+          applicant: packData.applicant,
+          isIdentityConfirmedByUser: packData.isIdentityConfirmedByUser,
+          category: packData.category,
+          medicineStrength: packData.medicineStrength,
+          isStrengthConfirmedByUser: packData.isStrengthConfirmedByUser,
+          batchNumber: packData.batchNumber,
+          expiryDate: packData.expiryDate,
+          expiryFormatPreference: packData.expiryFormatPreference,
+          isManuallyEntered: packData.isManuallyEntered,
+          officialCheck: packData.officialCheck,
+          persistAudit: false,
+        },
+        {
+          allowAutomatedScan: true,
+          preferConsumerVerdicts: preferConsumerVerdicts ?? true,
+        }
+      );
     }
 
     if (!packData || !verdictData) {
@@ -74,10 +125,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const share = createShareRecord(
-      packData as unknown as ConfirmedPackInput,
-      verdictData as unknown as CombinedVerdictResult
-    );
+    const share = await createShareRecord(packData, verdictData);
 
     const origin = req.nextUrl.origin || 'http://localhost:3000';
     const shareUrl = `${origin}/shares/${share.token}`;

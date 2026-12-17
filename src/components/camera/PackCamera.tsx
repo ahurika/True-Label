@@ -14,8 +14,26 @@ export interface CapturedImageSlot {
 }
 
 export interface PackCameraProps {
-  onCaptureComplete: (images: { front: string; back?: string; batch?: string }) => void;
+  onCaptureComplete: (images: {
+    front: string;
+    back?: string;
+    batch?: string;
+    detectedBarcode?: string;
+  }) => void;
   isProcessing?: boolean;
+}
+
+interface DetectedBarcodeItem {
+  rawValue?: string;
+}
+
+interface NativeBarcodeDetector {
+  detect: (source: HTMLVideoElement) => Promise<DetectedBarcodeItem[]>;
+}
+
+interface BarcodeDetectorConstructor {
+  new (options?: { formats?: string[] }): NativeBarcodeDetector;
+  getSupportedFormats?: () => Promise<string[]>;
 }
 
 /**
@@ -140,6 +158,9 @@ export const PackCamera: React.FC<PackCameraProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [qualityFeedback, setQualityFeedback] = useState<string | null>(null);
   const [isSecureContext, setIsSecureContext] = useState<boolean>(true);
+  const [multiAngleMode, setMultiAngleMode] = useState<boolean>(false);
+  const [liveBarcodeDetected, setLiveBarcodeDetected] = useState<string | null>(null);
+  const barcodeTriggeredRef = useRef<boolean>(false);
 
   // Check secure context and device camera support on mount
   useEffect(() => {
@@ -224,11 +245,91 @@ export const PackCamera: React.FC<PackCameraProps> = ({
     };
   }, [startCamera, stopCamera]);
 
+  // Passive live barcode / DataMatrix detection when browser supports BarcodeDetector API
+  useEffect(() => {
+    if (!cameraActive || multiAngleMode || isProcessing || barcodeTriggeredRef.current) {
+      return;
+    }
+
+    const win = typeof window !== 'undefined'
+      ? (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor })
+      : null;
+
+    if (!win?.BarcodeDetector) {
+      return;
+    }
+
+    let cancelled = false;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
+    const initDetector = async () => {
+      try {
+        const desiredFormats = [
+          'data_matrix',
+          'qr_code',
+          'ean_13',
+          'ean_8',
+          'upc_a',
+          'upc_e',
+          'code_128',
+        ];
+        const supported = win.BarcodeDetector?.getSupportedFormats
+          ? await win.BarcodeDetector.getSupportedFormats()
+          : desiredFormats;
+        const formats = desiredFormats.filter((f) => supported.includes(f));
+        if (formats.length === 0 || cancelled || !win.BarcodeDetector) return;
+
+        const detector = new win.BarcodeDetector({ formats });
+        intervalId = setInterval(async () => {
+          if (
+            cancelled ||
+            barcodeTriggeredRef.current ||
+            !videoRef.current ||
+            videoRef.current.readyState < 2
+          ) {
+            return;
+          }
+
+          try {
+            const barcodes = await detector.detect(videoRef.current);
+            const first = barcodes.find((b) => b.rawValue && b.rawValue.trim().length >= 8);
+            if (first?.rawValue && !barcodeTriggeredRef.current) {
+              barcodeTriggeredRef.current = true;
+              const code = first.rawValue.trim();
+              setLiveBarcodeDetected(code);
+              const { dataUrl } = await compressImageToBudget(videoRef.current, 1600, 0.82);
+              stopCamera();
+              onCaptureComplete({ front: dataUrl, detectedBarcode: code });
+            }
+          } catch {
+            // Silently ignore single-frame decode errors while user aims camera
+          }
+        }, 650);
+      } catch {
+        // BarcodeDetector unavailable in this browser context
+      }
+    };
+
+    initDetector();
+
+    return () => {
+      cancelled = true;
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [cameraActive, multiAngleMode, isProcessing, onCaptureComplete, stopCamera]);
+
   const toggleCameraFacing = () => {
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
   };
 
   const assignImageToActiveSlot = (dataUrl: string, sizeKb: number, brightness: number) => {
+    // Quick Single-Shot Scan Mode: immediately verify after capturing/uploading 1 photo
+    if (!multiAngleMode) {
+      stopCamera();
+      onCaptureComplete({ front: dataUrl });
+      return;
+    }
+
     let note = 'Good lighting';
     if (brightness < 60) note = 'Low brightness: ensure pack is well-lit';
     else if (brightness > 210) note = 'High glare: angle pack away from direct light';
@@ -318,37 +419,39 @@ export const PackCamera: React.FC<PackCameraProps> = ({
 
   return (
     <div className="tl-stack-default">
-      {/* Slot selector tabs */}
-      <div className="tl-cluster" style={{ gap: 8, justifyContent: 'space-between' }}>
-        {(['front', 'back', 'batch'] as const).map((key) => {
-          const s = slots[key];
-          const isSelected = activeSlot === key;
-          const hasImage = Boolean(s.dataUrl);
+      {/* Slot selector tabs (shown only when Multi-Angle Mode is toggled on) */}
+      {multiAngleMode && (
+        <div className="tl-cluster" style={{ gap: 8, justifyContent: 'space-between' }}>
+          {(['front', 'back', 'batch'] as const).map((key) => {
+            const s = slots[key];
+            const isSelected = activeSlot === key;
+            const hasImage = Boolean(s.dataUrl);
 
-          return (
-            <button
-              key={key}
-              type="button"
-              data-testid={`slot-${key}`}
-              onClick={() => setActiveSlot(key)}
-              className="tl-button"
-              style={{
-                flex: 1,
-                padding: '8px 4px',
-                fontSize: '12px',
-                border: isSelected ? '2px solid var(--color-primary-500)' : '1px solid var(--color-neutral-300)',
-                backgroundColor: isSelected ? 'var(--color-primary-50)' : hasImage ? 'var(--color-neutral-100)' : 'transparent',
-                fontWeight: isSelected ? 600 : 400,
-              }}
-            >
-              <div>{key === 'front' ? 'Front (Required)' : key === 'back' ? 'Back label' : 'Batch area'}</div>
-              <div style={{ fontSize: '10px', color: hasImage ? 'var(--color-primary-700)' : 'var(--color-neutral-500)' }}>
-                {hasImage ? '✓ Captured' : s.required ? 'Required' : 'Optional'}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+            return (
+              <button
+                key={key}
+                type="button"
+                data-testid={`slot-${key}`}
+                onClick={() => setActiveSlot(key)}
+                className="tl-button"
+                style={{
+                  flex: 1,
+                  padding: '8px 4px',
+                  fontSize: '12px',
+                  border: isSelected ? '2px solid var(--color-primary-500)' : '1px solid var(--color-neutral-300)',
+                  backgroundColor: isSelected ? 'var(--color-primary-50)' : hasImage ? 'var(--color-neutral-100)' : 'transparent',
+                  fontWeight: isSelected ? 600 : 400,
+                }}
+              >
+                <div>{key === 'front' ? 'Front (Required)' : key === 'back' ? 'Back label' : 'Batch area'}</div>
+                <div style={{ fontSize: '10px', color: hasImage ? 'var(--color-primary-700)' : 'var(--color-neutral-500)' }}>
+                  {hasImage ? '✓ Captured' : s.required ? 'Required' : 'Optional'}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Viewfinder or Captured Slot Preview */}
       <div
@@ -401,13 +504,17 @@ export const PackCamera: React.FC<PackCameraProps> = ({
                 transform: 'translateX(-50%)',
                 color: '#fff',
                 fontSize: '11px',
-                backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                backgroundColor: 'rgba(0, 0, 0, 0.72)',
                 padding: '4px 10px',
                 borderRadius: '12px',
                 whiteSpace: 'nowrap',
               }}
             >
-              Frame: {slots[activeSlot].label}
+              {liveBarcodeDetected
+                ? 'Barcode detected — checking...'
+                : multiAngleMode
+                  ? `Frame: ${slots[activeSlot].label}`
+                  : 'Point at NAFDAC number, barcode, or label'}
             </div>
           </>
         )}
@@ -498,7 +605,7 @@ export const PackCamera: React.FC<PackCameraProps> = ({
         {/* Primary live viewfinder scan action */}
         {cameraActive && !currentSlotHasImage && (
           <Button variant="primary" fullWidth onClick={handleCaptureFrame} disabled={isProcessing}>
-            Scan {slots[activeSlot].label}
+            {multiAngleMode ? `Capture ${slots[activeSlot].label}` : 'Scan & Check Pack'}
           </Button>
         )}
 
@@ -511,7 +618,7 @@ export const PackCamera: React.FC<PackCameraProps> = ({
               onClick={() => cameraInputRef.current?.click()}
               disabled={isProcessing}
             >
-              Take photo with camera
+              Take photo
             </Button>
           )}
 
@@ -521,7 +628,7 @@ export const PackCamera: React.FC<PackCameraProps> = ({
             onClick={() => galleryInputRef.current?.click()}
             disabled={isProcessing}
           >
-            Upload from gallery
+            Upload photo
           </Button>
 
           {hasMultipleCameras && cameraActive && (
@@ -549,16 +656,40 @@ export const PackCamera: React.FC<PackCameraProps> = ({
           style={{ display: 'none' }}
         />
 
-        {/* Primary Proceed CTA */}
-        <div className="tl-mt-2">
-          <Button
-            variant="primary"
-            fullWidth
-            onClick={handleProceed}
-            disabled={!slots.front.dataUrl || isProcessing}
+        {/* Primary Proceed CTA (only needed in Multi-Angle Mode) */}
+        {multiAngleMode && (
+          <div className="tl-mt-2">
+            <Button
+              variant="primary"
+              fullWidth
+              onClick={handleProceed}
+              disabled={!slots.front.dataUrl || isProcessing}
+            >
+              {isProcessing ? 'Reading pack...' : 'Continue with captured photos'}
+            </Button>
+          </div>
+        )}
+
+        <div style={{ textAlign: 'center', marginTop: 4 }}>
+          <button
+            type="button"
+            onClick={() => setMultiAngleMode((prev) => !prev)}
+            disabled={isProcessing}
+            style={{
+              background: 'none',
+              border: 'none',
+              minHeight: '44px',
+              padding: '8px 12px',
+              fontSize: '13px',
+              color: 'var(--color-text-muted, #64748b)',
+              textDecoration: 'underline',
+              cursor: 'pointer',
+            }}
           >
-            {isProcessing ? 'Reading pack...' : 'Continue with captured photos'}
-          </Button>
+            {multiAngleMode
+              ? 'Switch back to 1-tap Quick Scan'
+              : 'Need to capture front & back separately?'}
+          </button>
         </div>
       </div>
     </div>

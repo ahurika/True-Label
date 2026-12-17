@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createScanRecord, setScanExtractedData } from '@/lib/server/scan-store';
 import { parsePackText } from '@/lib/ocr/pack-parser';
+import {
+  GEMINI_IMAGE_PROCESSING_APPROVED,
+  GEMINI_IMAGE_PROCESSING_BLOCK_MESSAGE,
+} from '@/lib/ocr/gemini-policy';
 
 export const runtime = 'nodejs';
 
 const ScanRequestSchema = z.object({
   imageBase64: z.string().optional(),
   additionalImages: z.array(z.string()).max(2).optional(),
+  ocrText: z.string().max(24_000).optional(),
+  ocrConfidence: z.number().min(0).max(1).optional(),
   consentGranted: z.boolean().default(true),
   isManualOnly: z.boolean().optional(),
 });
@@ -63,11 +69,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { imageBase64, consentGranted, isManualOnly } = validation.data;
-    const scan = createScanRecord(consentGranted);
+    const {
+      imageBase64,
+      additionalImages = [],
+      ocrText,
+      ocrConfidence,
+      consentGranted,
+      isManualOnly,
+    } = validation.data;
 
     // If manual entry route requested, return scanId immediately
-    if (isManualOnly || !imageBase64) {
+    if (isManualOnly || (!imageBase64 && !ocrText)) {
+      const scan = await createScanRecord(consentGranted);
       return NextResponse.json({
         success: true,
         scanId: scan.id,
@@ -76,6 +89,47 @@ export async function POST(req: NextRequest) {
         message: 'Scan session created for manual entry.',
       });
     }
+
+    if (ocrText) {
+      if (ocrText.trim().length < 3) {
+        return NextResponse.json(
+          {
+            code: 'IMAGE_UNREADABLE',
+            message: 'Not enough packaging text could be read. Retake the photo or type the details manually.',
+            retryable: true,
+          },
+          { status: 422 }
+        );
+      }
+      const scan = await createScanRecord(consentGranted);
+      const extracted = parsePackText(ocrText);
+      if (typeof ocrConfidence === 'number') extracted.confidenceScore = ocrConfidence;
+      await setScanExtractedData(scan.id, extracted);
+      return NextResponse.json({
+        success: true,
+        scanId: scan.id,
+        status: 'extracted',
+        data: extracted,
+        expiresAt: new Date(scan.expiresAt).toISOString(),
+        source: 'local-ocr',
+      });
+    }
+
+    if (!GEMINI_IMAGE_PROCESSING_APPROVED) {
+      return NextResponse.json(
+        {
+          success: false,
+          status: 'blocked',
+          code: 'GEMINI_PRIVACY_REVIEW_REQUIRED',
+          message: GEMINI_IMAGE_PROCESSING_BLOCK_MESSAGE,
+          canFallbackToManual: true,
+          retryable: false,
+        },
+        { status: 503 }
+      );
+    }
+
+    const scan = await createScanRecord(consentGranted);
 
     // Vision extraction check
     const rawApiKey = process.env.GEMINI_API_KEY;
@@ -105,6 +159,8 @@ Extract printed pack text accurately and output strictly valid JSON matching the
   "productName": "Product title printed on pack",
   "registrationNumber": "Official NAFDAC number e.g. 04-0123, A1-1234",
   "manufacturer": "Manufacturer name",
+  "applicant": "Registration holder or applicant company if different from manufacturer",
+  "countryOfManufacture": "Country of manufacture printed on pack (e.g. Nigeria, India)",
   "batchNumber": "Batch or lot code",
   "manufactureDate": "MFG date string",
   "expiryDate": "EXP date string",
@@ -112,8 +168,29 @@ Extract printed pack text accurately and output strictly valid JSON matching the
   "dosageForm": "e.g. Tablets, Syrup, Capsules",
   "activeIngredients": "Active pharmaceutical ingredients",
   "printedDirections": "Verbatim printed instructions",
+  "barcodeData": "Printed or scanned GS1 DataMatrix, GTIN, or barcode digits if legible",
+  "serialNumber": "Unique pack serial number or MAS scratch/pin indicator text if legible",
   "confidenceScore": 0.0 to 1.0
 }`;
+
+    const stripDataPrefix = (b64: string) => (b64.includes(',') ? b64.split(',')[1] || '' : b64);
+    const imageParts = [
+      {
+        inlineData: {
+          mimeType: 'image/jpeg',
+          data: stripDataPrefix(imageBase64 || ''),
+        },
+      },
+      ...additionalImages
+        .filter((img) => typeof img === 'string' && img.trim().length > 0)
+        .slice(0, 2)
+        .map((img) => ({
+          inlineData: {
+            mimeType: 'image/jpeg',
+            data: stripDataPrefix(img),
+          },
+        })),
+    ];
 
     const modelsToTry = [
       process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
@@ -135,15 +212,7 @@ Extract printed pack text accurately and output strictly valid JSON matching the
           body: JSON.stringify({
             contents: [
               {
-                parts: [
-                  { text: prompt },
-                  {
-                    inlineData: {
-                      mimeType: 'image/jpeg',
-                      data: imageBase64,
-                    },
-                  },
-                ],
+                parts: [{ text: prompt }, ...imageParts],
               },
             ],
             generationConfig: {
@@ -203,7 +272,7 @@ Extract printed pack text accurately and output strictly valid JSON matching the
       );
     }
 
-    setScanExtractedData(scan.id, extracted);
+    await setScanExtractedData(scan.id, extracted);
 
     return NextResponse.json({
       success: true,

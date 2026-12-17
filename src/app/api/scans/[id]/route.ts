@@ -12,7 +12,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const scan = getScanRecord(id);
+  const scan = await getScanRecord(id);
 
   if (!scan) {
     return NextResponse.json(
@@ -46,7 +46,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const deleted = deleteScanRecord(id);
+  const deleted = await deleteScanRecord(id);
 
   return NextResponse.json({
     success: true,

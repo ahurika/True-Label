@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["prisma/**/*.prisma", "src/db/**/*.ts", "src/repositories/**/*.ts", "prisma/seed/**/*.ts", "prisma/migrations/**/*"]
+globs: "prisma/**/*.prisma, src/lib/db/**/*.ts, src/repositories/**/*.ts, prisma/seed/**/*.ts, prisma/migrations/**/*"
 description: Governs Prisma database schema, data integrity, migrations, and provenance tracking
 ---
 

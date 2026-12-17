@@ -11,7 +11,7 @@
     "reference": "Product reference",
     "about": "About TrueLabel",
     "history": "History",
-    "help": "Help & Safety"
+    "help": "Help & safety"
   },
   "verdict": {
     "verdict1": "Registered and matches",
@@ -26,7 +26,56 @@
     "registration_discrepancy": "Wetin dey pack different from record",
     "could_not_confirm": "We no fit confirm am",
     "registry_match": "E match NAFDAC record",
-    "caveat": "Person fit copy registered number put for pack wey no be am. This check only look wetin dey record, e no mean say wetin dey inside pure or safe.",
+    "caveat": "[needs-native-review] Copied-number reminder without prohibited claims",
     "pharmacistNotice": "If you get question about how to use this medicine, ask pharmacist. No change wetin dey the pack because of this app."
+  },
+  "result": {
+    "pageLabelManual": "[needs-native-review] Result. Typed number",
+    "pageLabelScan": "[needs-native-review] Result. Photo scan",
+    "heading": "[needs-native-review] What we found",
+    "whatWeRead": "[needs-native-review] What we read from the pack",
+    "nafdacRecordHeading": "[needs-native-review] NAFDAC record details",
+    "otherWaysHeading": "[needs-native-review] Other ways to check",
+    "reportHeading": "[needs-native-review] Report a concern",
+    "reportBody": "[needs-native-review] Report concern instructions",
+    "reportAction": "[needs-native-review] Report a concern",
+    "shareAction": "[needs-native-review] Share this check",
+    "footerLine": "[needs-native-review] Checked against TrueLabel's reference list",
+    "checkAnother": "[needs-native-review] Check another product",
+    "close": "[needs-native-review] Close",
+    "editDetails": "[needs-native-review] Edit details"
+  },
+  "officialCheck": {
+    "cardHeading": "[needs-native-review] Check it on NAFDAC",
+    "cardIntro": "[needs-native-review] NAFDAC's own register can answer this",
+    "copyStep": "[needs-native-review] Copy {number}",
+    "copiedToast": "[needs-native-review] Number copied",
+    "copyFallback": "[needs-native-review] Press and hold to copy",
+    "openNapams": "[needs-native-review] Open NAFDAC's register",
+    "openGreenbook": "[needs-native-review] Open the NAFDAC Greenbook",
+    "napamsHelper": "[needs-native-review] Paste number helper",
+    "greenbookHelper": "[needs-native-review] Greenbook search helper",
+    "haveResultStep": "[needs-native-review] I have the result",
+    "notPrefilledHint": "[needs-native-review] Number is not prefilled hint",
+    "sheetHeading": "[needs-native-review] What did NAFDAC show?",
+    "choiceFound": "[needs-native-review] Found a record",
+    "choiceNotFound": "[needs-native-review] No record found",
+    "choiceUnclear": "[needs-native-review] I could not tell",
+    "fieldProductName": "[needs-native-review] Product name shown by NAFDAC",
+    "fieldMaker": "[needs-native-review] Manufacturer or applicant shown by NAFDAC",
+    "fieldStatus": "[needs-native-review] Registration status shown (if any)",
+    "fieldExpiresOn": "[needs-native-review] Registration expiry date shown (optional)",
+    "exactCheckbox": "[needs-native-review] I typed exactly {number} and NAFDAC showed no record.",
+    "applyAction": "[needs-native-review] Apply result",
+    "reminderAfterMatch": "[needs-native-review] Reminder after match",
+    "evidenceLabel": "[needs-native-review] Based on the NAFDAC result you entered on {date}",
+    "mismatchReason": "[needs-native-review] NAFDAC record describes a different product or maker",
+    "notFoundReason": "[needs-native-review] User reported no record found"
+  },
+  "expiry": {
+    "expiredHeading": "[needs-native-review] Expired date on pack",
+    "expiredBody": "[needs-native-review] Expired date warning ({date}, {serverDate})",
+    "ambiguousHeading": "[needs-native-review] Confirm the expiry date format",
+    "confirmDateAction": "[needs-native-review] Confirm date"
   }
 }

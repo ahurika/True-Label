@@ -12,7 +12,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const scan = getScanRecord(id);
+  const scan = await getScanRecord(id);
 
   if (!scan) {
     return NextResponse.json(

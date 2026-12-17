@@ -13,6 +13,7 @@ const ConfirmRequestSchema = z.object({
   brand: z.string().min(1, 'Brand is required'),
   productName: z.string().min(1, 'Product name is required'),
   manufacturer: z.string().optional(),
+  applicant: z.string().optional(),
   isIdentityConfirmedByUser: z.boolean(),
   category: z.enum([
     'medicine',
@@ -34,6 +35,7 @@ const ConfirmRequestSchema = z.object({
   batchNumber: z.string().optional(),
   manufactureDate: z.string().optional(),
   expiryDate: z.string().optional(),
+  expiryFormatPreference: z.enum(['DDMMYY', 'YYMMDD', 'DDMMYYYY', 'YYYYMMDD']).optional(),
   isManuallyEntered: z.boolean().optional(),
 });
 
@@ -48,7 +50,7 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const scan = getScanRecord(id);
+    const scan = await getScanRecord(id);
 
     if (!scan) {
       return NextResponse.json(
@@ -77,7 +79,7 @@ export async function PATCH(
     }
 
     const confirmedInput = validation.data;
-    setScanConfirmedData(id, confirmedInput);
+    await setScanConfirmedData(id, confirmedInput);
 
     // 1. Check official public recall notices
     const alertMatch = await findAlertMatch(
@@ -99,7 +101,7 @@ export async function PATCH(
       registryRecord
     );
 
-    setScanVerdictResult(id, verdictResult);
+    await setScanVerdictResult(id, verdictResult);
 
     return NextResponse.json({
       success: true,

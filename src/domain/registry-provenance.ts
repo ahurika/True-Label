@@ -72,6 +72,7 @@ export interface RegistryProvenanceInput {
   productName?: string;
   brand?: string;
   manufacturer?: string;
+  applicant?: string;
   sourceUrl?: string;
   retrievedAt?: Date | string | null;
   lastVerifiedAt?: Date | string | null;
@@ -147,6 +148,11 @@ export function validateRegistryRecordProvenance(
       }
 
       // Product-Specific Document Path Validation
+      const rawPathPart = urlStr.trim().replace(/^https?:\/\/[^/?#]+/i, '').split(/[?#]/)[0] || '';
+      if (/(?:%2e|%2f|%5c|\\|\/\/|\.\.)/i.test(rawPathPart)) {
+        reasons.push('Source URL contains disallowed path traversal or encoded slash sequence');
+      }
+
       const cleanPath = parsed.pathname.replace(/\/+$/, '').toLowerCase();
       if (GENERIC_REGISTRY_PORTAL_PATHS.has(cleanPath) || cleanPath === '') {
         reasons.push(
@@ -206,13 +212,14 @@ export function validateRegistryRecordProvenance(
     const hasProdNameEvidence = Boolean(
       prov.productName && typeof prov.productName === 'string' && prov.productName.trim()
     );
-    const hasMakerEvidence = Boolean(
-      prov.manufacturer && typeof prov.manufacturer === 'string' && prov.manufacturer.trim()
+    const hasMakerOrApplicantEvidence = Boolean(
+      (prov.manufacturer && typeof prov.manufacturer === 'string' && prov.manufacturer.trim()) ||
+        (prov.applicant && typeof prov.applicant === 'string' && prov.applicant.trim())
     );
 
-    if (!hasRegNumEvidence || !hasProdNameEvidence || !hasMakerEvidence) {
+    if (!hasRegNumEvidence || !hasProdNameEvidence || !hasMakerOrApplicantEvidence) {
       reasons.push(
-        'Documented source evidence (fieldProvenance) must explicitly cover registrationNumber, productName, and manufacturer'
+        'Documented source evidence (fieldProvenance) must explicitly cover registrationNumber, productName, and manufacturer (or applicant)'
       );
     }
   }

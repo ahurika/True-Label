@@ -82,6 +82,8 @@ enum EventType {
   report_action
   dispute_submitted
   typed_number
+  official_check_opened
+  official_result_entered
   retry
   error
 }
@@ -265,4 +267,56 @@ model Event {
 
   @@index([type, createdAt])
   @@index([pseudonymousId, createdAt])
+}
+
+model VerificationAudit {
+  id                   String   @id @default(cuid())
+  scanId               String?
+  productIdentifiers   Json
+  extractedAttributes  Json
+  sourcesConsulted     Json
+  sourceResponseStatus String
+  matchingEvidence     Json?
+  mismatchDetails      Json?
+  registrationStatus   String
+  authenticityStatus   String
+  overallState         String
+  cacheStatus          String
+  verifiedAt           DateTime @default(now())
+
+  @@index([scanId])
+  @@index([registrationStatus, verifiedAt])
+  @@index([verifiedAt])
+}
+model SavedVerification {
+  id                 String   @id @default(cuid())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  registrationNumber String?
+  brand              String?
+  productName        String?
+  category           Category @default(other)
+  verdict            String
+  reasonCode         String
+  summary            String
+  confirmedInputs    Json
+  resultPayload      Json
+  sourceCheckedAt    DateTime?
+  expiresAt          DateTime?
+
+  @@index([createdAt])
+  @@index([verdict, createdAt])
+}
+
+model ScanSession {
+  id             String   @id
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  expiresAt      DateTime
+  status         String
+  consentGranted Boolean  @default(true)
+  state          Json
+
+  @@index([expiresAt])
+  @@index([status])
 }

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ExtractionSchema, parsePackText } from '@/lib/ocr/pack-parser';
+import {
+  GEMINI_IMAGE_PROCESSING_APPROVED,
+  GEMINI_IMAGE_PROCESSING_BLOCK_MESSAGE,
+} from '@/lib/ocr/gemini-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +64,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!GEMINI_IMAGE_PROCESSING_APPROVED) {
+      return NextResponse.json(
+        {
+          success: false,
+          status: 'blocked',
+          error: 'GEMINI_PRIVACY_REVIEW_REQUIRED',
+          message: GEMINI_IMAGE_PROCESSING_BLOCK_MESSAGE,
+          canFallbackToManual: true,
+        },
+        { status: 503 }
+      );
+    }
+
     const modelsToTry = [
       process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       'gemini-3.5-flash',
@@ -90,11 +107,16 @@ Extract printed text from this packaging image into strict JSON matching this sc
   "registrationNumber": "printed NAFDAC registration number (e.g. 01-0812, 04-1234, A0-1234)",
   "brandName": "prominent brand name printed on pack",
   "productName": "full product name and description printed on pack",
-  "manufacturer": "printed manufacturing entity or applicant",
+  "manufacturer": "printed manufacturing entity",
+  "applicant": "printed applicant or registration holder if stated",
+  "countryOfManufacture": "country of manufacture if printed",
   "batchNumber": "printed batch/lot code if legible",
   "expiryDate": "printed expiry date if legible",
   "activeIngredients": "active chemical or drug ingredients if medicine",
+  "dosageForm": "dosage form e.g. Tablet, Syrup, Capsule if medicine",
   "strength": "strength (e.g. 500mg, 100ml) if medicine",
+  "barcodeData": "printed or scanned GS1 DataMatrix, GTIN, or barcode digits if legible",
+  "serialNumber": "unique pack serial number if legible",
   "category": "one of: medicine, food, beverage, water, cosmetic, toothpaste, device, herbal, household, other"
 }
 Output strictly valid JSON with no markdown wrapping or additional text.`,

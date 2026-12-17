@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: ["messages/**/*.json", "src/i18n/**/*.ts", "src/locales/**/*.json", "src/app/[locale]/**/*.tsx"]
+globs: "messages/**/*.json, src/i18n/**/*.ts, src/locales/**/*.json, src/app/[locale]/**/*.tsx"
 description: Governs localization in English and Nigerian Pidgin, translation safety, and audio quality gates
 ---
 

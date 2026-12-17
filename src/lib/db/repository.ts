@@ -12,6 +12,100 @@ import {
   validateAlertProvenance,
   validateRegistryRecordProvenance,
 } from '@/domain/verdict/verdict-engine';
+import type { RegistryStatus } from '@/domain/types';
+
+export interface DbRegistryRecordRow {
+  registrationNumber: string;
+  productName: string;
+  brand?: string | null;
+  manufacturer?: string | null;
+  applicant?: string | null;
+  category: string;
+  status: string;
+  sourceId: string;
+  sourceUrl: string;
+  registeredUntil?: Date | null;
+  evidenceClassification: string;
+  isProductionEligible: boolean;
+  retrievedAt?: Date | null;
+  lastVerifiedAt?: Date | null;
+  verifiedAt?: Date | null;
+  verifiedBy?: string | null;
+  fieldProvenance?: unknown;
+  source: {
+    name: string;
+    coverage: string;
+  };
+}
+
+/**
+ * Shared DB-record-to-domain-evidence mapping helper used across both
+ * registration-number lookups and name-based searches (production & non-production).
+ * - Preserves `applicant` distinct from `manufacturer`.
+ * - Preserves `ongoing_renewal` as `'ongoing_renewal'` without falsely marking it expired
+ *   after the initial 5-year date.
+ * - Ensures `unknown` (or unrecognized) status is never elevated to `'active'`.
+ * - Preserves expiry semantics for genuinely expired records.
+ */
+export function mapDbRegistryRecordToEvidence(
+  dbRecord: DbRegistryRecordRow,
+  options?: { isProductionValidated?: boolean; now?: Date }
+): RegistryRecordEvidence {
+  const now = options?.now ?? new Date();
+  const prov = (dbRecord.fieldProvenance as Record<string, string> | null) || {};
+  const rawPortalStatus = (prov.portalStatus || '').trim().toLowerCase();
+  const rawDbStatus = (dbRecord.status || '').trim().toLowerCase();
+
+  const isOngoingRenewal =
+    rawDbStatus === 'ongoing_renewal' ||
+    rawPortalStatus === 'ongoing_renewal' ||
+    rawPortalStatus.includes('ongoing renewal');
+
+  const isExpired = isOngoingRenewal
+    ? false
+    : dbRecord.registeredUntil
+      ? new Date(dbRecord.registeredUntil) < now
+      : rawDbStatus === 'inactive';
+
+  const resolvedStatus: RegistryStatus = isOngoingRenewal
+    ? 'ongoing_renewal'
+    : rawDbStatus === 'inactive'
+      ? 'inactive'
+      : rawDbStatus === 'active'
+        ? 'active'
+        : 'unknown';
+
+  const isProdValidated = options?.isProductionValidated === true;
+
+  return {
+    registrationNumber: dbRecord.registrationNumber,
+    productName: dbRecord.productName,
+    brand: dbRecord.brand || undefined,
+    manufacturer: dbRecord.manufacturer || undefined,
+    applicant: dbRecord.applicant || undefined,
+    category: dbRecord.category as ProductCategory,
+    status: resolvedStatus,
+    sourceCoverage: dbRecord.source.coverage as 'complete' | 'partial' | 'none',
+    sourceId: dbRecord.sourceId,
+    sourceName: dbRecord.source.name,
+    sourceUrl: dbRecord.sourceUrl,
+    registeredUntil: dbRecord.registeredUntil?.toISOString(),
+    isExpired,
+    evidenceClassification: dbRecord.evidenceClassification as EvidenceClassification,
+    isProductionEligible: dbRecord.isProductionEligible,
+    isVerifiedOfficial: isProdValidated
+      ? true
+      : dbRecord.evidenceClassification === 'independently_verified_official',
+    isSyntheticFixture: isProdValidated
+      ? false
+      : dbRecord.evidenceClassification === 'synthetic_test_fixture',
+    retrievedAt: dbRecord.retrievedAt?.toISOString(),
+    lastVerifiedAt: dbRecord.lastVerifiedAt?.toISOString(),
+    verifiedAt: dbRecord.verifiedAt?.toISOString(),
+    verifiedBy: dbRecord.verifiedBy || undefined,
+    fieldProvenance: prov,
+  };
+}
 
 /**
  * Curated Official NAFDAC Reference Sources
@@ -366,6 +460,7 @@ export async function findRegistryRecordDetailed(
         productName: dbRecord.productName,
         brand: dbRecord.brand || undefined,
         manufacturer: dbRecord.manufacturer || undefined,
+        applicant: dbRecord.applicant || undefined,
         sourceUrl: dbRecord.sourceUrl,
         evidenceClassification: dbRecord.evidenceClassification as EvidenceClassification,
         isProductionEligible: dbRecord.isProductionEligible,
@@ -383,34 +478,8 @@ export async function findRegistryRecordDetailed(
         return { record: null, lookupFailedOrTimedOut: false };
       }
 
-      const isExpired = dbRecord.registeredUntil
-        ? new Date(dbRecord.registeredUntil) < new Date()
-        : dbRecord.status === 'inactive';
-
       return {
-        record: {
-          registrationNumber: dbRecord.registrationNumber,
-          productName: dbRecord.productName,
-          brand: dbRecord.brand || undefined,
-          manufacturer: dbRecord.manufacturer || undefined,
-          category: dbRecord.category as ProductCategory,
-          status: dbRecord.status as 'active' | 'inactive' | 'unknown',
-          sourceCoverage: dbRecord.source.coverage as 'complete' | 'partial' | 'none',
-          sourceId: dbRecord.sourceId,
-          sourceName: dbRecord.source.name,
-          sourceUrl: dbRecord.sourceUrl,
-          registeredUntil: dbRecord.registeredUntil?.toISOString(),
-          isExpired,
-          evidenceClassification: dbRecord.evidenceClassification as EvidenceClassification,
-          isProductionEligible: dbRecord.isProductionEligible,
-          isVerifiedOfficial: true,
-          isSyntheticFixture: false,
-          retrievedAt: dbRecord.retrievedAt?.toISOString(),
-          lastVerifiedAt: dbRecord.lastVerifiedAt?.toISOString(),
-          verifiedAt: dbRecord.verifiedAt?.toISOString(),
-          verifiedBy: dbRecord.verifiedBy || undefined,
-          fieldProvenance: dbRecord.fieldProvenance as Record<string, string>,
-        },
+        record: mapDbRegistryRecordToEvidence(dbRecord, { isProductionValidated: true }),
         lookupFailedOrTimedOut: false,
       };
     } catch (error) {
@@ -436,34 +505,8 @@ export async function findRegistryRecordDetailed(
       });
 
       if (dbRecord) {
-        const isExpired = dbRecord.registeredUntil
-          ? new Date(dbRecord.registeredUntil) < new Date()
-          : dbRecord.status === 'inactive';
-
         return {
-          record: {
-            registrationNumber: dbRecord.registrationNumber,
-            productName: dbRecord.productName,
-            brand: dbRecord.brand || undefined,
-            manufacturer: dbRecord.manufacturer || undefined,
-            category: dbRecord.category as ProductCategory,
-            status: dbRecord.status as 'active' | 'inactive' | 'unknown',
-            sourceCoverage: dbRecord.source.coverage as 'complete' | 'partial' | 'none',
-            sourceId: dbRecord.sourceId,
-            sourceName: dbRecord.source.name,
-            sourceUrl: dbRecord.sourceUrl,
-            registeredUntil: dbRecord.registeredUntil?.toISOString(),
-            isExpired,
-            evidenceClassification: dbRecord.evidenceClassification as EvidenceClassification,
-            isProductionEligible: dbRecord.isProductionEligible,
-            isVerifiedOfficial: dbRecord.evidenceClassification === 'independently_verified_official',
-            isSyntheticFixture: dbRecord.evidenceClassification === 'synthetic_test_fixture',
-            retrievedAt: dbRecord.retrievedAt?.toISOString(),
-            lastVerifiedAt: dbRecord.lastVerifiedAt?.toISOString(),
-            verifiedAt: dbRecord.verifiedAt?.toISOString(),
-            verifiedBy: dbRecord.verifiedBy || undefined,
-            fieldProvenance: dbRecord.fieldProvenance as Record<string, string>,
-          },
+          record: mapDbRegistryRecordToEvidence(dbRecord, { isProductionValidated: false }),
           lookupFailedOrTimedOut: false,
         };
       }
@@ -484,6 +527,160 @@ export async function findRegistryRecordDetailed(
   });
 
   return { record: match || null, lookupFailedOrTimedOut: false };
+}
+
+export interface RegistryNameSearchResult {
+  record: RegistryRecordEvidence | null;
+  similarRecords: RegistryRecordEvidence[];
+  lookupFailedOrTimedOut: boolean;
+}
+
+/**
+ * Searches registry records by product name, brand, or manufacturer with strict
+ * production-mode provenance enforcement.
+ * - In production: queries PostgreSQL/Neon only, validates provenance for every result,
+ *   excludes curated/synthetic in-memory fixtures, and fails closed on DB error/outage.
+ * - In dev/test: queries PostgreSQL/Neon if configured, otherwise searches curated fallback fixtures.
+ */
+export async function searchRegistryRecordsByNameDetailed(query: {
+  productName?: string;
+  brand?: string;
+  manufacturer?: string;
+  category?: ProductCategory;
+}): Promise<RegistryNameSearchResult> {
+  const normName = query.productName ? normalizeText(query.productName) : '';
+  const normBrand = query.brand ? normalizeText(query.brand) : '';
+  const normMfr = query.manufacturer ? normalizeText(query.manufacturer) : '';
+
+  if (!normName && !normBrand && !normMfr) {
+    return { record: null, similarRecords: [], lookupFailedOrTimedOut: false };
+  }
+
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (isProduction) {
+    if (!isDatabaseConfigured()) {
+      console.warn('[Repository] Production database is not configured for name search. Failing closed.');
+      return { record: null, similarRecords: [], lookupFailedOrTimedOut: true };
+    }
+
+    try {
+      const orClauses: Array<Record<string, unknown>> = [];
+      if (query.productName?.trim()) {
+        orClauses.push({ productName: { contains: query.productName.trim(), mode: 'insensitive' } });
+      }
+      if (query.brand?.trim()) {
+        orClauses.push({ brand: { contains: query.brand.trim(), mode: 'insensitive' } });
+      }
+      if (query.manufacturer?.trim()) {
+        orClauses.push({ manufacturer: { contains: query.manufacturer.trim(), mode: 'insensitive' } });
+      }
+
+      const dbRecords = await prisma.registryRecord.findMany({
+        where: {
+          OR: orClauses,
+          ...(query.category && query.category !== 'other' && { category: query.category }),
+        },
+        include: { source: true },
+        take: 10,
+      });
+
+      const eligible: RegistryRecordEvidence[] = [];
+      for (const dbRecord of dbRecords) {
+        const provenanceValidation = validateRegistryRecordProvenance({
+          registrationNumber: dbRecord.registrationNumber,
+          productName: dbRecord.productName,
+          brand: dbRecord.brand || undefined,
+          manufacturer: dbRecord.manufacturer || undefined,
+          applicant: dbRecord.applicant || undefined,
+          sourceUrl: dbRecord.sourceUrl,
+          evidenceClassification: dbRecord.evidenceClassification as EvidenceClassification,
+          isProductionEligible: dbRecord.isProductionEligible,
+          verifiedAt: dbRecord.verifiedAt,
+          verifiedBy: dbRecord.verifiedBy,
+          lastVerifiedAt: dbRecord.lastVerifiedAt,
+          fieldProvenance: dbRecord.fieldProvenance as Record<string, string>,
+        });
+
+        if (!provenanceValidation.isValid) {
+          continue;
+        }
+
+        eligible.push(mapDbRegistryRecordToEvidence(dbRecord, { isProductionValidated: true }));
+      }
+
+      return {
+        record: eligible[0] || null,
+        similarRecords: eligible.slice(1),
+        lookupFailedOrTimedOut: false,
+      };
+    } catch (error) {
+      console.warn('[Repository] Production name search failed. Failing closed:', error);
+      return { record: null, similarRecords: [], lookupFailedOrTimedOut: true };
+    }
+  }
+
+  // Non-production mode (Development & Testing)
+  if (isDatabaseConfigured()) {
+    try {
+      const orClauses: Array<Record<string, unknown>> = [];
+      if (query.productName?.trim()) {
+        orClauses.push({ productName: { contains: query.productName.trim(), mode: 'insensitive' } });
+      }
+      if (query.brand?.trim()) {
+        orClauses.push({ brand: { contains: query.brand.trim(), mode: 'insensitive' } });
+      }
+      if (query.manufacturer?.trim()) {
+        orClauses.push({ manufacturer: { contains: query.manufacturer.trim(), mode: 'insensitive' } });
+      }
+
+      const dbRecords = await prisma.registryRecord.findMany({
+        where: {
+          OR: orClauses,
+          ...(query.category && query.category !== 'other' && { category: query.category }),
+        },
+        include: { source: true },
+        take: 10,
+      });
+
+      if (dbRecords.length > 0) {
+        const mapped: RegistryRecordEvidence[] = dbRecords.map((dbRecord) =>
+          mapDbRegistryRecordToEvidence(dbRecord, { isProductionValidated: false })
+        );
+
+        return {
+          record: mapped[0] || null,
+          similarRecords: mapped.slice(1),
+          lookupFailedOrTimedOut: false,
+        };
+      }
+    } catch (error) {
+      console.warn('[Repository] Non-production name search error, using isolated test fixtures:', error);
+    }
+  }
+
+  // Curated fallback for dev/test only
+  const matchingCurated = CURATED_REGISTRY_RECORDS.filter((rec) => {
+    if (query.category && query.category !== 'other' && rec.category !== query.category) {
+      return false;
+    }
+
+    const rName = normalizeText(rec.productName);
+    const rBrand = rec.brand ? normalizeText(rec.brand) : '';
+    const rMfr = rec.manufacturer ? normalizeText(rec.manufacturer) : '';
+
+    const nameMatches = normName && (rName.includes(normName) || normName.includes(rName));
+    const brandMatches = normBrand && (rBrand.includes(normBrand) || normBrand.includes(rBrand));
+    const mfrMatches = normMfr && (rMfr.includes(normMfr) || normMfr.includes(rMfr));
+
+    return Boolean(nameMatches || brandMatches || mfrMatches);
+  });
+
+  return {
+    record: matchingCurated[0] || null,
+    similarRecords: matchingCurated.slice(1),
+    lookupFailedOrTimedOut: false,
+  };
 }
 
 /**
