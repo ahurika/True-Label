@@ -134,26 +134,27 @@ export default function EnterDetailsPage() {
       });
 
       const data = await response.json();
-      if (response.ok && data.success && data.result) {
-        const traceParsed = data.result?.evidence?.traceabilityResult?.parsedData;
-        setPackSession({
-          verdictResult: data.result,
-          ...(traceParsed
-            ? {
-                parsedGtin: traceParsed.gtin,
-                parsedBatch: traceParsed.batchNumber,
-                parsedExpiry: traceParsed.expiryDate,
-                parsedSerial: traceParsed.serialNumber,
-              }
-            : {}),
-        });
+      if (!response.ok || !data.success || !data.result) {
+        setErrorMessage(data.error || data.message || 'The check could not be completed. Please retry.');
+        return;
       }
 
+      const traceParsed = data.result?.evidence?.traceabilityResult?.parsedData;
+      setPackSession({
+        verdictResult: data.result,
+        ...(traceParsed
+          ? {
+              parsedGtin: traceParsed.gtin,
+              parsedBatch: traceParsed.batchNumber,
+              parsedExpiry: traceParsed.expiryDate,
+              parsedSerial: traceParsed.serialNumber,
+            }
+          : {}),
+      });
       router.push('/result');
     } catch (err: unknown) {
       console.error('[EnterDetailsPage] Submission error:', err);
-      // Even if network fails, route to result to show honest service unavailable state
-      router.push('/result');
+      setErrorMessage('Could not reach the verification service. Check your connection and retry.');
     } finally {
       setIsSubmitting(false);
     }

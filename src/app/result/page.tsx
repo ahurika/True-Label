@@ -17,7 +17,8 @@ import { VerdictCode } from '@/domain/types';
 import { DateFormatPreference, evaluateDateStatus } from '@/domain/date-validation';
 import { OfficialCheckInput } from '@/domain/official-check';
 import { getVerifiedOfficialSources } from '@/data/officialSources';
-import type { VerifiedProductRecord } from '@/domain/providers/types';
+import type { AggregatedVerificationEvidence, VerifiedProductRecord } from '@/domain/providers/types';
+import { addSavedHistoryId } from '@/lib/client/history';
 
 function toSentenceCategory(category?: string): string {
   if (!category) return 'Other';
@@ -74,6 +75,9 @@ export default function ResultPage() {
   } | null>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [shareError, setShareError] = useState('');
+  const [isSavingResult, setIsSavingResult] = useState(false);
+  const [savedVerificationId, setSavedVerificationId] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     const session = getPackSession();
@@ -170,6 +174,7 @@ export default function ResultPage() {
         setPack(refreshed);
         setShowOfficialEditorAgain(false);
         setShareReceipt(null);
+        setSavedVerificationId('');
       }
     } finally {
       setIsUpdating(false);
@@ -192,11 +197,13 @@ export default function ResultPage() {
             brand: pack.brand,
             productName: pack.productName,
             manufacturer: pack.manufacturer || undefined,
+            applicant: pack.applicant || undefined,
             category: pack.category || 'other',
             medicineStrength: pack.medicineStrength || undefined,
             dosageForm: pack.dosageForm || undefined,
             batchNumber: pack.batchNumber || undefined,
             expiryDate: pack.expiryDate || undefined,
+            expiryFormatPreference: pack.expiryFormatPreference,
             isManuallyEntered: pack.isManuallyEntered,
             isNumberConfirmedByUser: Boolean(pack.registrationNumber),
             isIdentityConfirmedByUser: Boolean(pack.productName || pack.brand),
@@ -219,6 +226,55 @@ export default function ResultPage() {
       setShareError('Could not create a share link right now. Try again shortly.');
     } finally {
       setIsSharing(false);
+    }
+  };
+
+  const handleSaveResult = async () => {
+    if (!pack || !pack.verdictResult || savedVerificationId) return;
+    setIsSavingResult(true);
+    setSaveError('');
+    try {
+      const response = await fetch('/api/verifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          confirmedInputs: {
+            registrationNumber: pack.registrationNumber,
+            isNumberConfirmedByUser: pack.isNumberConfirmed,
+            brand: pack.brand,
+            productName: pack.productName,
+            manufacturer: pack.manufacturer || undefined,
+            applicant: pack.applicant || undefined,
+            activeIngredients: pack.activeIngredients || undefined,
+            dosageForm: pack.dosageForm || undefined,
+            countryOfManufacture: pack.countryOfManufacture || undefined,
+            isIdentityConfirmedByUser: pack.isIdentityConfirmed,
+            category: pack.category,
+            medicineStrength: pack.medicineStrength || undefined,
+            isStrengthConfirmedByUser: pack.isStrengthConfirmed,
+            batchNumber: pack.batchNumber || undefined,
+            manufactureDate: pack.manufactureDate || undefined,
+            expiryDate: pack.expiryDate || undefined,
+            expiryFormatPreference: pack.expiryFormatPreference,
+            serialNumber: pack.serialNumber || undefined,
+            barcodeData: pack.barcodeData || undefined,
+            isManuallyEntered: pack.isManuallyEntered,
+            isNameSearch: !pack.registrationNumber,
+            officialCheck: pack.officialCheck ?? pack.verdictResult.officialCheck ?? undefined,
+          },
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.id) {
+        setSaveError(data.error || 'Could not save this result. Please retry.');
+        return;
+      }
+      addSavedHistoryId(data.id);
+      setSavedVerificationId(data.id);
+    } catch {
+      setSaveError('Could not reach saved results. Check your connection and retry.');
+    } finally {
+      setIsSavingResult(false);
     }
   };
 
@@ -261,6 +317,7 @@ export default function ResultPage() {
   }
 
   const result = pack.verdictResult;
+  const evidence = (result as typeof result & { evidence?: AggregatedVerificationEvidence }).evidence;
   const verdictCode = result.verdict;
   const isAlert = verdictCode === 'alert_match' || verdictCode === 'safety_alert';
   const isDiscrepancy =
@@ -504,6 +561,72 @@ export default function ResultPage() {
 
         <NumberPlate value={pack.registrationNumber || 'No number entered'} />
 
+        <Surface>
+          <div className="tl-label-bold tl-mb-1">Checks and source status</div>
+          {evidence?.registrationResult ? (
+            <>
+              <SpecRow
+                term="Registration records"
+                value={
+                  evidence.registrationResult.status === 'matched'
+                    ? `${evidence.registrationResult.providerName}: a record was found`
+                    : evidence.registrationResult.status === 'not_found'
+                      ? `${evidence.registrationResult.providerName}: no match in a partial source`
+                      : `${evidence.registrationResult.providerName}: unavailable`
+                }
+              />
+              <SpecRow term="Record source coverage" value={evidence.registrationResult.sourceCoverage} />
+            </>
+          ) : (
+            <SpecRow term="Registration records" value="No registration source result was returned" />
+          )}
+          {evidence?.alertResult ? (
+            <>
+              <SpecRow
+                term="Safety alerts"
+                value={
+                  evidence.alertResult.status === 'no_alert'
+                    ? 'No matching alert found in the checked index'
+                    : evidence.alertResult.status === 'alert_found'
+                      ? 'A matching alert was found'
+                      : evidence.alertResult.status === 'brand_advisory_only'
+                        ? 'A brand advisory was found; no batch match was confirmed'
+                        : 'Could not complete the current alert check'
+                }
+              />
+              <SpecRow term="Alert index freshness" value={formatIsoDateShort(evidence.alertResult.indexFreshnessDate)} />
+              {evidence.alertResult.status === 'unavailable' && (
+                <p className="tl-caption tl-text-muted" role="note">
+                  No conclusion about current recalls can be made from this unavailable or stale source.
+                </p>
+              )}
+            </>
+          ) : (
+            <SpecRow term="Safety alerts" value="The alert source check was not completed" />
+          )}
+          <SpecRow
+            term="Physical item authentication"
+            value={
+              evidence?.authenticationResult?.status === 'authenticated'
+                ? `Code response received from ${evidence.authenticationResult.providerName}`
+                : evidence?.authenticationResult
+                  ? `Not confirmed: ${evidence.authenticationResult.status}`
+                  : 'Not performed by an authorized item-level provider'
+            }
+          />
+          {evidence?.traceabilityResult && (
+            <SpecRow
+              term="Barcode / GTIN"
+              value={
+                evidence.traceabilityResult.status === 'structure_valid' ||
+                evidence.traceabilityResult.status === 'parsed_only'
+                  ? 'Structure parsed only; item authentication was not performed'
+                  : evidence.traceabilityResult.status
+              }
+            />
+          )}
+        </Surface>
+
         {/* Recall notice details when alert matched */}
         {isAlert && result.matchedAlert && (
           <Surface>
@@ -628,10 +751,13 @@ export default function ResultPage() {
             <SpecRow term="Product name" value={displayRecord.productName} />
             {displayRecord.brand && <SpecRow term="Brand" value={displayRecord.brand} />}
             <SpecRow term="NAFDAC number" value={displayRecord.registrationNumber} />
-            {(officialRecord?.applicant || displayRecord.manufacturer) && (
+            {displayRecord.manufacturer && (
+              <SpecRow term="Manufacturer" value={displayRecord.manufacturer} />
+            )}
+            {(officialRecord?.applicant || displayRecord.applicant) && (
               <SpecRow
-                term="Manufacturer / applicant"
-                value={officialRecord?.applicant || displayRecord.manufacturer || ''}
+                term="Applicant Name"
+                value={officialRecord?.applicant || displayRecord.applicant || ''}
               />
             )}
             <SpecRow
@@ -639,9 +765,11 @@ export default function ResultPage() {
               value={
                 displayRecord.status === 'active'
                   ? 'Active'
-                  : displayRecord.status === 'inactive'
-                    ? 'Inactive or expired'
-                    : 'Not specified'
+                  : displayRecord.status === 'ongoing_renewal'
+                    ? 'Ongoing Renewal'
+                    : displayRecord.status === 'inactive'
+                      ? 'Inactive or expired'
+                      : 'Not specified'
               }
             />
             {displayRecord.sourceName && <SpecRow term="Source" value={displayRecord.sourceName} />}
@@ -654,16 +782,58 @@ export default function ResultPage() {
               NAFDAC details you entered
             </h2>
             {userEnteredCheck.productName && (
-              <SpecRow term="Product name" value={userEnteredCheck.productName} />
+              <SpecRow term="Product Name" value={userEnteredCheck.productName} />
             )}
-            {userEnteredCheck.maker && (
-              <SpecRow term="Manufacturer / applicant" value={userEnteredCheck.maker} />
+            {(userEnteredCheck.manufacturer ||
+              (userEnteredCheck.registerSearched === 'napams' && userEnteredCheck.maker)) && (
+              <SpecRow
+                term="Manufacturer"
+                value={userEnteredCheck.manufacturer || userEnteredCheck.maker || ''}
+              />
+            )}
+            {(userEnteredCheck.applicant ||
+              (userEnteredCheck.registerSearched === 'greenbook' && userEnteredCheck.maker)) && (
+              <SpecRow
+                term="Applicant Name"
+                value={userEnteredCheck.applicant || userEnteredCheck.maker || ''}
+              />
+            )}
+            {userEnteredCheck.productCategory && (
+              <SpecRow term="Product Category" value={userEnteredCheck.productCategory} />
+            )}
+            {userEnteredCheck.productSource && (
+              <SpecRow term="Product Source" value={userEnteredCheck.productSource} />
+            )}
+            {userEnteredCheck.activeIngredient && (
+              <SpecRow term="Active Ingredient" value={userEnteredCheck.activeIngredient} />
+            )}
+            {userEnteredCheck.strength && (
+              <SpecRow term="Strength" value={userEnteredCheck.strength} />
+            )}
+            {userEnteredCheck.dosageForm && (
+              <SpecRow term="Form" value={userEnteredCheck.dosageForm} />
+            )}
+            {userEnteredCheck.roa && (
+              <SpecRow term="ROA" value={userEnteredCheck.roa} />
+            )}
+            {userEnteredCheck.dateApproved && (
+              <SpecRow
+                term={userEnteredCheck.registerSearched === 'greenbook' ? 'Approval Date' : 'Date Approved'}
+                value={userEnteredCheck.dateApproved}
+              />
             )}
             {userEnteredCheck.status && (
-              <SpecRow term="Status entered" value={toSentenceCategory(userEnteredCheck.status)} />
+              <SpecRow
+                term="Status"
+                value={
+                  userEnteredCheck.status === 'ongoing_renewal'
+                    ? 'Ongoing Renewal'
+                    : toSentenceCategory(userEnteredCheck.status)
+                }
+              />
             )}
             {userEnteredCheck.expiresOn && (
-              <SpecRow term="Expiry shown" value={userEnteredCheck.expiresOn} />
+              <SpecRow term="Expiry Date" value={userEnteredCheck.expiresOn} />
             )}
             {result.evidenceLabel && (
               <p className="tl-caption tl-text-muted tl-mt-1">{result.evidenceLabel}</p>
@@ -800,6 +970,24 @@ export default function ResultPage() {
               </div>
             )}
 
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                fullWidth
+                loading={isSavingResult}
+                disabled={Boolean(savedVerificationId)}
+                onClick={handleSaveResult}
+              >
+                {savedVerificationId ? 'Saved to history' : 'Save this result'}
+              </Button>
+              {savedVerificationId && (
+                <p className="tl-caption tl-mt-1">
+                  <Link href="/history" style={{ color: 'var(--color-link)' }}>View saved results</Link>
+                </p>
+              )}
+              {saveError && <p className="tl-caption tl-mt-1" role="alert">{saveError}</p>}
+            </div>
             <div>
               <Button
                 type="button"

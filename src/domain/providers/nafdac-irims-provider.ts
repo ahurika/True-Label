@@ -210,50 +210,13 @@ export class NafdacIRIMSAdapter implements IProductRegistrationProvider {
         return notFoundRes;
       }
 
-      const d = payload.data;
-      const expiryIso = d.expiry_date || undefined;
-      const statusLower = payload.status.toLowerCase();
-      const isExpired =
-        statusLower === 'expired' ||
-        statusLower === 'invalid' ||
-        statusLower === 'suspended' ||
-        (expiryIso ? new Date(expiryIso) < new Date() : false);
-
-      const regStatus =
-        statusLower === 'valid' && !isExpired ? ('active' as const) : ('inactive' as const);
-
-      const record: VerifiedProductRecord = {
-        registrationNumber: d.registration_no || cleanInput,
-        productName: d.common_name || d.brand_name || '',
-        brand: d.brand_name || undefined,
-        applicant: d.holder || undefined,
-        manufacturer: d.holder || undefined,
-        category: category || 'other',
-        status: regStatus,
-        registeredUntil: expiryIso,
-        isExpired,
-        dosageForm: d.dosage_form || undefined,
-        sourceId: 'src-nafdac-irims-public',
-        sourceName: 'NAFDAC iRIMS Public Verification Portal',
-        sourceUrl: `${normalizedBase}/publicaccess/verifyProductRegistration?registration_no=${encodeURIComponent(
-          d.registration_no || cleanInput
-        )}`,
-        retrievedAt: checkedAt,
-        verifiedAt: checkedAt,
-        verifiedBy: 'nafdac-irims-live-portal',
-        evidenceClassification: 'independently_verified_official',
-        isOfficialSource: true,
-        fieldProvenance: {
-          portal: 'NAFDAC iRIMS (https://services.nafdac.gov.ng/)',
-          endpoint: 'publicaccess/verifyProductRegistration',
-          registrationNumber: d.registration_no || cleanInput,
-          productName: d.common_name || d.brand_name || 'Official iRIMS entry',
-          manufacturer: d.holder || 'Registered Holder (NAFDAC iRIMS)',
-          registrationNo: d.registration_no || cleanInput,
-          status: payload.status,
-          retrievedAt: checkedAt,
-        },
-      };
+      const record = this.mapPayloadToRecord(
+        payload,
+        cleanInput,
+        checkedAt,
+        normalizedBase,
+        category
+      );
 
       const matchedRes: RegistrationProviderResult = {
         providerId: this.id,
@@ -281,6 +244,59 @@ export class NafdacIRIMSAdapter implements IProductRegistrationProvider {
             : (err as Error)?.message || 'NAFDAC iRIMS verification could not be reached.',
       };
     }
+  }
+
+  mapPayloadToRecord(
+    payload: z.infer<typeof IrimsPublicResponseSchema>,
+    cleanInput: string,
+    checkedAt: string,
+    normalizedBase: string = this.baseUrl.replace(/\/+$/, ''),
+    category?: ProductCategory
+  ): VerifiedProductRecord {
+    const d = payload.data || {};
+    const expiryIso = d.expiry_date || undefined;
+    const statusLower = payload.status.toLowerCase();
+    const isExpired =
+      statusLower === 'expired' ||
+      statusLower === 'invalid' ||
+      statusLower === 'suspended' ||
+      (expiryIso ? new Date(expiryIso) < new Date() : false);
+
+    const regStatus =
+      statusLower === 'valid' && !isExpired ? ('active' as const) : ('inactive' as const);
+
+    return {
+      registrationNumber: d.registration_no || cleanInput,
+      productName: d.common_name || d.brand_name || '',
+      brand: d.brand_name || undefined,
+      applicant: d.holder || undefined,
+      manufacturer: undefined,
+      category: category || 'other',
+      status: regStatus,
+      registeredUntil: expiryIso,
+      isExpired,
+      dosageForm: d.dosage_form || undefined,
+      sourceId: 'src-nafdac-irims-public',
+      sourceName: 'NAFDAC iRIMS Public Verification Portal',
+      sourceUrl: `${normalizedBase}/publicaccess/verifyProductRegistration?registration_no=${encodeURIComponent(
+        d.registration_no || cleanInput
+      )}`,
+      retrievedAt: checkedAt,
+      verifiedAt: checkedAt,
+      verifiedBy: 'nafdac-irims-live-portal',
+      evidenceClassification: 'independently_verified_official',
+      isOfficialSource: true,
+      fieldProvenance: {
+        portal: 'NAFDAC iRIMS (https://services.nafdac.gov.ng/)',
+        endpoint: 'publicaccess/verifyProductRegistration',
+        registrationNumber: d.registration_no || cleanInput,
+        productName: d.common_name || d.brand_name || 'Official iRIMS entry',
+        applicant: d.holder || 'Registered Holder (NAFDAC iRIMS)',
+        registrationNo: d.registration_no || cleanInput,
+        status: payload.status,
+        retrievedAt: checkedAt,
+      },
+    };
   }
 
   async searchByName(query: RegistrationLookupQuery): Promise<RegistrationProviderResult> {

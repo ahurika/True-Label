@@ -288,3 +288,35 @@ model VerificationAudit {
   @@index([registrationStatus, verifiedAt])
   @@index([verifiedAt])
 }
+model SavedVerification {
+  id                 String   @id @default(cuid())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  registrationNumber String?
+  brand              String?
+  productName        String?
+  category           Category @default(other)
+  verdict            String
+  reasonCode         String
+  summary            String
+  confirmedInputs    Json
+  resultPayload      Json
+  sourceCheckedAt    DateTime?
+  expiresAt          DateTime?
+
+  @@index([createdAt])
+  @@index([verdict, createdAt])
+}
+
+model ScanSession {
+  id             String   @id
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  expiresAt      DateTime
+  status         String
+  consentGranted Boolean  @default(true)
+  state          Json
+
+  @@index([expiresAt])
+  @@index([status])
+}

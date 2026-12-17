@@ -20,7 +20,8 @@ import { validateRegistrationNumber } from './registration-validation';
 import { evaluateDateStatus, parsePackDate } from './date-validation';
 import { evaluateRecordCompleteness } from './record-completeness';
 import { evaluateSourceCoverage } from './source-coverage';
-import { matchIdentity, calculateTextSimilarity } from './identity-matching';
+import { matchIdentity } from './identity-matching';
+import { compareMedicineStrengths } from './strength-matching';
 import { REASON_CODES } from './reason-codes';
 import { validateEvidenceFreshness } from './evidence-validation';
 import { validateAlertProvenance } from './alert-provenance';
@@ -222,6 +223,10 @@ function evaluateVerdictInternal(
 
   if (registryRecord) {
     gateChecks.activeRecordFound = registryRecord.status === 'active';
+    const statusDescription =
+      registryRecord.status === 'ongoing_renewal'
+        ? 'ongoing renewal (renewal in progress)'
+        : registryRecord.status;
     evidenceRefs.push({
       type: 'registry',
       sourceName: registryRecord.sourceName || 'Official NAFDAC Statutory Record',
@@ -229,7 +234,7 @@ function evaluateVerdictInternal(
       retrievedAt: registryRecord.retrievedAt || now.toISOString(),
       lastVerifiedAt: registryRecord.lastVerifiedAt || now.toISOString(),
       checkedItem: 'Registration number & identity',
-      finding: `Record status: ${registryRecord.status}; registered to ${registryRecord.brand || registryRecord.productName}`,
+      finding: `Record status: ${statusDescription}; registered to ${registryRecord.brand || registryRecord.applicant || registryRecord.productName}`,
     });
   }
 
@@ -438,6 +443,8 @@ function evaluateVerdictInternal(
     };
   }
 
+  let recordedIdentityCheck: ReturnType<typeof matchIdentity> | null = null;
+
   if (registryRecord) {
     // 2A. Registration number mismatch against found record (Scenario C: wrong pack number provided)
     const normRecNum = normalizeRegistrationNumber(registryRecord.registrationNumber);
@@ -502,21 +509,28 @@ function evaluateVerdictInternal(
       };
     }
 
-    // 2B. Number belongs to a completely different product identity
+    // 2B. Number belongs to a different product, brand, physical manufacturer, or applicant
     const identityCheck = matchIdentity(
       input.brand,
       input.productName,
       input.manufacturer,
       registryRecord.brand,
       registryRecord.productName,
-      registryRecord.manufacturer
+      registryRecord.manufacturer,
+      {
+        packRegistrationNumber: input.registrationNumber,
+        recordRegistrationNumber: registryRecord.registrationNumber,
+        packApplicant: input.applicant,
+        recordApplicant: registryRecord.applicant,
+      }
     );
+    recordedIdentityCheck = identityCheck;
 
     if (identityCheck.isLookalikeName && !flags.includes('LOOKALIKE_NAME')) {
       flags.push('LOOKALIKE_NAME');
     }
 
-    if (identityCheck.isMaterialMismatch && !identityCheck.overallIdentityMatch) {
+    if (identityCheck.isMaterialMismatch) {
       const isProductionEnv = process.env.NODE_ENV === 'production';
       const isRecordVerifiedOfficial = isProductionEnv
         ? validateRegistryRecordProvenance({
@@ -524,6 +538,7 @@ function evaluateVerdictInternal(
             productName: registryRecord.productName,
             brand: registryRecord.brand,
             manufacturer: registryRecord.manufacturer,
+            applicant: registryRecord.applicant,
             sourceUrl: registryRecord.sourceUrl,
             retrievedAt: registryRecord.retrievedAt,
             lastVerifiedAt: registryRecord.lastVerifiedAt,
@@ -566,7 +581,14 @@ function evaluateVerdictInternal(
       }
 
       discrepancies.push(...identityCheck.mismatchDetails);
-      const summary = `Registration number ${input.registrationNumber} is registered to a different product: "${registryRecord.brand || ''} ${registryRecord.productName}" (Manufacturer: ${registryRecord.manufacturer || 'Different entity'}), not "${input.brand} ${input.productName}".`;
+      const recordEntityDesc = registryRecord.manufacturer
+        ? `Manufacturer: ${registryRecord.manufacturer}`
+        : registryRecord.applicant
+          ? `Applicant: ${registryRecord.applicant}`
+          : 'Different entity';
+      const recordTitle = [registryRecord.brand, registryRecord.productName].filter(Boolean).join(' ').trim();
+      const packTitle = [input.brand, input.productName].filter(Boolean).join(' ').trim();
+      const summary = `Registration number ${input.registrationNumber} is registered to a different product: "${recordTitle}" (${recordEntityDesc}), not "${packTitle}".`;
       const vCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
 
       return {
@@ -799,6 +821,7 @@ function evaluateVerdictInternal(
         productName: registryRecord.productName,
         brand: registryRecord.brand,
         manufacturer: registryRecord.manufacturer,
+        applicant: registryRecord.applicant,
         sourceUrl: registryRecord.sourceUrl,
         retrievedAt: registryRecord.retrievedAt,
         lastVerifiedAt: registryRecord.lastVerifiedAt,
@@ -907,15 +930,57 @@ function evaluateVerdictInternal(
 
   // ────────────────────────────────────────────────────────────
   // RULE 4 (Priority 4/6): High-Evidence Gate Passed -> 'registry_match' / 'registration_verified'
+  // Missing pack product name must NEVER be treated as a positive match or a mismatch.
   // ────────────────────────────────────────────────────────────
   const normRecNum = normalizeRegistrationNumber(registryRecord.registrationNumber);
 
-  if (normPackNum === normRecNum && registryRecord.status === 'active') {
-    gateChecks.brandMatches = true;
+  if (!recordedIdentityCheck || !recordedIdentityCheck.overallIdentityMatch) {
+    const recordTitle = [registryRecord.brand, registryRecord.productName].filter(Boolean).join(' ').trim();
+    const missingIdentitySummary = preferConsumer
+      ? `An official NAFDAC registration record was found for ${input.registrationNumber} ("${recordTitle}"), but no product name from your pack was provided to confirm that this pack matches the record.`
+      : `An official statutory record was found for ${input.registrationNumber} ("${recordTitle}"), but pack product identity fields were missing so positive identity comparison could not be completed.`;
+    const vCode: VerdictCode = preferConsumer ? 'could_not_verify' : 'could_not_confirm';
+
+    return {
+      verdict: vCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_CRITICAL_FIELD_MISSING,
+      explanation: missingIdentitySummary,
+      summary: missingIdentitySummary,
+      mandatoryCaveat: false,
+      evidenceReferences: evidenceRefs,
+      registryRecord,
+      discrepancies,
+      flags: flags as FlagCode[],
+      sourceMetadata,
+      matchingRuleVersion: MATCHING_RULE_VERSION,
+      decisionEngineVersion: DECISION_ENGINE_VERSION,
+      nextRecommendedAction:
+        'Compare the official record shown below against your physical pack, or enter the printed product name to complete the check.',
+      gateChecks,
+    };
+  }
+
+  if (
+    normPackNum === normRecNum &&
+    (registryRecord.status === 'active' || registryRecord.status === 'ongoing_renewal')
+  ) {
+    const isOngoingRenewal = registryRecord.status === 'ongoing_renewal';
+    gateChecks.activeRecordFound = registryRecord.status === 'active';
+    gateChecks.brandMatches = recordedIdentityCheck.brandMatches;
     gateChecks.registrationNumberMatches = true;
-    const summary = preferConsumer
-      ? `Packaging details correspond to an active official NAFDAC registration record for ${registryRecord.brand || ''} ${registryRecord.productName}.`
-      : `Confirmed packaging details correspond to an active official statutory registration record for ${registryRecord.brand || ''} ${registryRecord.productName}.`;
+    const recordTitle = [registryRecord.brand, registryRecord.productName].filter(Boolean).join(' ').trim();
+    const summary = isOngoingRenewal
+      ? preferConsumer
+        ? `Packaging details match the official NAFDAC registration record for ${recordTitle}, which is currently listed as Ongoing Renewal (renewal in progress — not expired, and not currently marked active).`
+        : `Confirmed packaging details match the official statutory registration record for ${recordTitle}, currently listed under Ongoing Renewal (renewal in progress).`
+      : preferConsumer
+        ? `Packaging details correspond to an active official NAFDAC registration record for ${recordTitle}.`
+        : `Confirmed packaging details correspond to an active official statutory registration record for ${recordTitle}.`;
     const vCode: VerdictCode = preferConsumer ? 'registration_verified' : 'registry_match';
 
     return {
@@ -987,6 +1052,17 @@ function evaluateOfficialCheckInput(
   const mismatchCode: VerdictCode = preferConsumer ? 'suspicious_discrepancy' : 'registration_discrepancy';
   const matchedCode: VerdictCode = preferConsumer ? 'registration_verified' : 'registry_match';
 
+  const officialManufacturer =
+    oc.registerSearched === 'napams'
+      ? oc.manufacturer || oc.maker
+      : oc.manufacturer;
+  const officialApplicant =
+    oc.registerSearched === 'greenbook'
+      ? oc.applicant || oc.maker
+      : oc.applicant;
+  const officialEntitySummary =
+    officialManufacturer || officialApplicant || oc.maker || 'Entity not entered';
+
   evidenceRefs.push({
     type: 'registry',
     sourceName: `${registerTitle} (user-entered)`,
@@ -995,7 +1071,7 @@ function evaluateOfficialCheckInput(
     checkedItem: 'Official register lookup entered by user',
     finding:
       oc.outcome === 'found'
-        ? `${oc.productName || 'Unnamed'} — ${oc.maker || 'Unknown maker'}`
+        ? `${oc.productName || 'Unnamed'} — ${officialEntitySummary}${oc.status === 'ongoing_renewal' ? ' (Ongoing Renewal)' : ''}`
         : oc.outcome === 'not_found'
           ? 'No record found reported by user'
           : 'Result could not be read clearly',
@@ -1127,10 +1203,12 @@ function evaluateOfficialCheckInput(
     };
   }
 
-  // Check status or expiry date entered from NAFDAC
-  const parsedOfficialExpiry = oc.expiresOn
-    ? evaluateDateStatus(oc.expiresOn, undefined, now)
-    : undefined;
+  // Check status or expiry date entered from NAFDAC (Ongoing Renewal is NOT expired and NOT fully active)
+  const isOngoingRenewal = oc.status === 'ongoing_renewal';
+  const parsedOfficialExpiry =
+    oc.expiresOn && !isOngoingRenewal
+      ? evaluateDateStatus(oc.expiresOn, undefined, now)
+      : undefined;
   const isOfficialRecordExpired =
     oc.status === 'expired' ||
     oc.status === 'inactive' ||
@@ -1163,28 +1241,9 @@ function evaluateOfficialCheckInput(
     };
   }
 
-  // Compare product name and maker against pack using existing normalizer & thresholds
-  const normPackBrand = normalizeText(input.brand);
+  // Compare product name, physical manufacturer (NAPAMS), and applicant (Greenbook) separately
   const normPackProd = normalizeText(input.productName);
   const normOcProd = normalizeText(oc.productName);
-
-  if (!normPackProd && !normPackBrand) {
-    const summary = `You found ${oc.productName || 'a record'} (${oc.maker || 'maker not entered'}) on ${registerTitle}, but no pack product name was entered to compare against it.`;
-    return {
-      ...baseMeta,
-      verdict: unconfirmedCode,
-      verdictNumber: 4,
-      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
-      displayLabel: preferConsumer
-        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
-        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
-      reasonCode: REASON_CODES.UNCONFIRMED_CRITICAL_FIELD_MISSING,
-      explanation: summary,
-      summary,
-      mandatoryCaveat: false,
-      nextRecommendedAction: 'Enter the product name and maker printed on the pack to finish the comparison.',
-    };
-  }
 
   const idCheck = matchIdentity(
     input.brand,
@@ -1192,31 +1251,27 @@ function evaluateOfficialCheckInput(
     input.manufacturer,
     undefined,
     oc.productName,
-    oc.maker
+    officialManufacturer,
+    {
+      packApplicant: input.applicant,
+      recordApplicant: officialApplicant,
+    }
   );
 
-  const combinedPackName = normalizeText([input.brand, input.productName].filter(Boolean).join(' '));
-  const combinedNameSim =
-    combinedPackName && normOcProd ? calculateTextSimilarity(combinedPackName, normOcProd) : 0;
+  // Unit-aware structured medicine strength comparison when Greenbook strength & pack strength are both provided
+  const strengthCheck = compareMedicineStrengths(input.medicineStrength, oc.strength);
 
-  const brandOk =
-    !normPackBrand || idCheck.brandMatches || (Boolean(normOcProd) && normOcProd.includes(normPackBrand));
-  const prodOk =
-    idCheck.productNameMatches ||
-    (!normPackProd && brandOk) ||
-    combinedNameSim >= 0.65 ||
-    (Boolean(combinedPackName) &&
-      Boolean(normOcProd) &&
-      (normOcProd.includes(combinedPackName) || combinedPackName.includes(normOcProd)));
-  const makerOk = idCheck.manufacturerMatches;
-
-  if (!brandOk || !prodOk || !makerOk) {
+  // Priority 2: Explicit material mismatch on product name, brand, manufacturer, applicant, or medicine strength
+  if (idCheck.isMaterialMismatch || strengthCheck.outcome === 'mismatched') {
     if (idCheck.isLookalikeName && !flags.includes('LOOKALIKE_NAME')) {
       flags.push('LOOKALIKE_NAME');
     }
-    const summary = "NAFDAC's record for this number describes a different product or maker.";
+    const summary =
+      strengthCheck.outcome === 'mismatched'
+        ? `NAFDAC's record for this number lists strength "${oc.strength}", which differs from "${input.medicineStrength}" on this pack.`
+        : "NAFDAC's record for this number describes a different product or maker.";
     discrepancies.push(
-      `NAFDAC record shows "${oc.productName || 'Unknown'}" by "${oc.maker || 'Unknown'}" instead of pack details.`
+      `NAFDAC record shows "${oc.productName || 'Unknown'}" (${officialEntitySummary}) instead of pack details.`
     );
     return {
       ...baseMeta,
@@ -1230,17 +1285,109 @@ function evaluateOfficialCheckInput(
       explanation: summary,
       summary,
       mandatoryCaveat: false,
-      nextRecommendedAction: 'Compare the product name and maker on the pack against what NAFDAC showed before using this item.',
+      nextRecommendedAction: 'Compare the product name and registration details on the pack against what NAFDAC showed before using this item.',
     };
   }
 
-  // Matched & active
-  gateChecks.activeRecordFound = true;
-  gateChecks.brandMatches = true;
+  // Priority 3A: Usable pack product name AND valid product-name match are strictly required.
+  // A brand match alone without a matching pack product name must NEVER produce registration_verified.
+  if (
+    !normPackProd ||
+    !normOcProd ||
+    idCheck.productNameOutcome !== 'matched' ||
+    !idCheck.overallIdentityMatch
+  ) {
+    const summary = `You found ${oc.productName || 'a record'} (${officialEntitySummary}) on ${registerTitle}, but no usable pack product name was entered to confirm that this pack matches the record.`;
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_CRITICAL_FIELD_MISSING,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Enter the full product name printed on the pack to finish the comparison.',
+    };
+  }
+
+  // Priority 3B: Unparseable strength fails closed to inconclusive rather than a positive match
+  if (strengthCheck.outcome === 'inconclusive') {
+    const summary = `The medicine strength entered ("${input.medicineStrength}" vs "${oc.strength}") could not be reliably parsed by numeric value and unit to confirm an exact match.`;
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_IDENTITY_AMBIGUOUS,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Re-enter the strength with clear numeric values and units (for example, 500mg or 20mg/120mg), or ask a pharmacist.',
+    };
+  }
+
+  // Priority 3C: Explicit status / active-record gate under source-specific rules.
+  // An unknown status (or missing Greenbook status, or unparseable/ambiguous official expiry)
+  // must NEVER become an active record or positive verification outcome.
+  const hasInvalidOfficialExpiry = Boolean(
+    oc.expiresOn?.trim() &&
+      !isOngoingRenewal &&
+      (!parsedOfficialExpiry?.expiryDateParsed || parsedOfficialExpiry.isAmbiguous)
+  );
+  const isStatusUnknownOrMissing =
+    oc.status === 'unknown' ||
+    (oc.registerSearched === 'greenbook' && !oc.status) ||
+    hasInvalidOfficialExpiry;
+
+  if (isStatusUnknownOrMissing) {
+    gateChecks.activeRecordFound = false;
+    const summary = hasInvalidOfficialExpiry
+      ? `You entered details from ${registerTitle}, but the registration expiry date ("${oc.expiresOn}") could not be verified unambiguously.`
+      : `You entered details from ${registerTitle}, but the registration status was unknown or not shown, so active registration cannot be confirmed.`;
+    return {
+      ...baseMeta,
+      verdict: unconfirmedCode,
+      verdictNumber: 4,
+      verdictDefinition: LEGACY_VERDICT_DEFINITIONS[4],
+      displayLabel: preferConsumer
+        ? V4_VERDICT_DEFINITIONS.could_not_verify.displayLabel
+        : V4_VERDICT_DEFINITIONS.could_not_confirm.displayLabel,
+      reasonCode: REASON_CODES.UNCONFIRMED_RECORD_INCOMPLETE,
+      explanation: summary,
+      summary,
+      mandatoryCaveat: false,
+      nextRecommendedAction: 'Check the status or expiry date shown on NAFDAC before relying on this registration check.',
+    };
+  }
+
+  // Matched & active (or Ongoing Renewal — explicitly distinguished from active)
+  const hasExplicitActiveEvidence =
+    oc.status === 'active' ||
+    (oc.registerSearched === 'napams' &&
+      oc.status === undefined &&
+      (!oc.expiresOn?.trim() ||
+        Boolean(
+          parsedOfficialExpiry &&
+            !parsedOfficialExpiry.isAmbiguous &&
+            parsedOfficialExpiry.expiryDateParsed &&
+            !parsedOfficialExpiry.isExpired
+        )));
+
+  gateChecks.activeRecordFound = !isOngoingRenewal && hasExplicitActiveEvidence;
+  gateChecks.brandMatches = idCheck.brandMatches;
   gateChecks.registrationNumberMatches = true;
   gateChecks.recordComplete = true;
 
-  const summary = `The details you entered from ${registerTitle} match the product name and maker printed on this pack.`;
+  const summary = isOngoingRenewal
+    ? `The details you entered from ${registerTitle} match this pack, with registration status listed as Ongoing Renewal (renewal in progress — not expired, and not currently marked active).`
+    : `The details you entered from ${registerTitle} match the product name and registration details printed on this pack.`;
   return {
     ...baseMeta,
     verdict: matchedCode,

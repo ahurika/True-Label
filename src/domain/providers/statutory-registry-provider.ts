@@ -6,6 +6,7 @@
  * ============================================================================
  */
 
+import { createHash } from 'crypto';
 import {
   IProductRegistrationProvider,
   RegistrationLookupQuery,
@@ -14,6 +15,11 @@ import {
 } from './types';
 import { ProductCategory } from '../types';
 import { normalizeRegistrationNumber, normalizeText } from '../normalization';
+import {
+  CACHE_TTL_SECONDS,
+  getCachedVerification,
+  setCachedVerification,
+} from '@/lib/server/verification-cache';
 import {
   findRegistryRecordDetailed,
   searchRegistryRecordsByNameDetailed,
@@ -27,6 +33,38 @@ export class StatutoryRegistryProvider implements IProductRegistrationProvider {
   readonly usesCuratedOfficialSources = true;
 
   async lookupByNumber(
+    regNo: string,
+    category?: ProductCategory
+  ): Promise<RegistrationProviderResult> {
+    const normInput = normalizeRegistrationNumber(regNo);
+    if (!normInput || process.env.NODE_ENV === 'test') {
+      return this.lookupByNumberUncached(regNo, category);
+    }
+    const cacheKey = `tl:registry:statutory:${createHash('sha256')
+      .update(`${normInput}:${category || 'all'}`)
+      .digest('hex')}`;
+    const cached = await getCachedVerification<RegistrationProviderResult>(cacheKey);
+    if (cached.hit && cached.value) {
+      return {
+        ...cached.value,
+        cached: true,
+        cacheExpiresAt: cached.expiresAt,
+      };
+    }
+    const result = await this.lookupByNumberUncached(regNo, category);
+    if (result.status === 'matched' || result.status === 'not_found') {
+      await setCachedVerification(
+        cacheKey,
+        result,
+        result.status === 'matched'
+          ? CACHE_TTL_SECONDS.REGISTRY_POSITIVE
+          : CACHE_TTL_SECONDS.REGISTRY_NEGATIVE
+      );
+    }
+    return result;
+  }
+
+  private async lookupByNumberUncached(
     regNo: string,
     category?: ProductCategory
   ): Promise<RegistrationProviderResult> {
@@ -78,6 +116,7 @@ export class StatutoryRegistryProvider implements IProductRegistrationProvider {
         productName: rec.productName,
         brand: rec.brand,
         manufacturer: rec.manufacturer,
+        applicant: rec.applicant,
         category: rec.category,
         status: rec.status,
         registeredUntil: rec.registeredUntil,
@@ -116,6 +155,44 @@ export class StatutoryRegistryProvider implements IProductRegistrationProvider {
   }
 
   async searchByName(
+    query: RegistrationLookupQuery
+  ): Promise<RegistrationProviderResult> {
+    const searchKey = createHash('sha256')
+      .update(
+        JSON.stringify([
+          query.productName?.trim().toLowerCase() || '',
+          query.brand?.trim().toLowerCase() || '',
+          query.manufacturer?.trim().toLowerCase() || '',
+          query.category || 'all',
+        ])
+      )
+      .digest('hex');
+    if (process.env.NODE_ENV !== 'test') {
+      const cacheKey = `tl:registry:statutory:search:${searchKey}`;
+      const cached = await getCachedVerification<RegistrationProviderResult>(cacheKey);
+      if (cached.hit && cached.value) {
+        return {
+          ...cached.value,
+          cached: true,
+          cacheExpiresAt: cached.expiresAt,
+        };
+      }
+      const result = await this.searchByNameUncached(query);
+      if (result.status === 'matched' || result.status === 'not_found') {
+        await setCachedVerification(
+          cacheKey,
+          result,
+          result.status === 'matched'
+            ? CACHE_TTL_SECONDS.REGISTRY_POSITIVE
+            : CACHE_TTL_SECONDS.REGISTRY_NEGATIVE
+        );
+      }
+      return result;
+    }
+    return this.searchByNameUncached(query);
+  }
+
+  private async searchByNameUncached(
     query: RegistrationLookupQuery
   ): Promise<RegistrationProviderResult> {
     const startTime = Date.now();
@@ -178,6 +255,7 @@ export class StatutoryRegistryProvider implements IProductRegistrationProvider {
         productName: rec!.productName,
         brand: rec!.brand,
         manufacturer: rec!.manufacturer,
+        applicant: rec!.applicant,
         category: rec!.category,
         status: rec!.status,
         registeredUntil: rec!.registeredUntil,

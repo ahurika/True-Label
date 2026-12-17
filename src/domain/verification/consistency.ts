@@ -1,17 +1,13 @@
 import { normalizeRegistrationNumber, normalizeText } from '../normalization';
 import { evaluateDateStatus } from '../date-validation';
 import { matchIdentity, calculateTextSimilarity } from '../identity-matching';
+import { compareMedicineStrengths } from '../strength-matching';
 import { VerifiedProductRecord } from '../providers/types';
 import {
   BatchAndExpiryObservation,
   ExtractedVerificationAttributes,
   PackagingConsistencyItem,
 } from './types';
-
-function normalizeStrengthToken(raw?: string): string {
-  if (!raw) return '';
-  return raw.toLowerCase().replace(/\s+/g, '').trim();
-}
 
 /**
  * Compares extracted packaging attributes against an authoritative official registry record.
@@ -68,16 +64,21 @@ export function evaluatePackagingConsistency(
     mismatchDetails.push(detail);
   }
 
-  // 2. Brand / Product Name / Manufacturer or Applicant Identity Check
-  const officialMaker = official.manufacturer || official.applicant;
-  const packMaker = extracted.manufacturer || extracted.applicant;
+  // 2. Brand / Product Name / Physical Manufacturer / Applicant Identity Check
+  //    Strictly keeps Manufacturer and Applicant distinct (never compares pack manufacturer to official applicant)
   const identity = matchIdentity(
     extracted.brand,
     extracted.productName,
-    packMaker,
-    official.brand || official.productName,
+    extracted.manufacturer,
+    official.brand,
     official.productName,
-    officialMaker
+    official.manufacturer,
+    {
+      packRegistrationNumber: extracted.registrationNumber,
+      recordRegistrationNumber: official.registrationNumber,
+      packApplicant: extracted.applicant,
+      recordApplicant: official.applicant,
+    }
   );
 
   // Product name check
@@ -114,44 +115,79 @@ export function evaluatePackagingConsistency(
     mismatchDetails.push(detail);
   }
 
-  // Manufacturer / Applicant check
-  if (packMaker && officialMaker) {
-    const mfgSim = calculateTextSimilarity(packMaker, officialMaker);
-    const nPack = normalizeText(packMaker);
-    const nOff = normalizeText(officialMaker);
-    const matches = mfgSim >= 0.55 || nPack.includes(nOff) || nOff.includes(nPack);
-    if (matches) {
+  // Physical Manufacturer check (ONLY when official source actually provides physical manufacturer)
+  if (extracted.manufacturer?.trim() && official.manufacturer?.trim()) {
+    if (identity.manufacturerMatches) {
       checks.push({
         field: 'manufacturer_or_applicant',
-        label: 'Manufacturer / Holder',
-        extractedValue: packMaker,
-        officialValue: officialMaker,
+        label: 'Manufacturer',
+        extractedValue: extracted.manufacturer,
+        officialValue: official.manufacturer,
         status: 'match',
         severity: 'info',
-        detail: `Manufacturer/holder aligns with "${officialMaker}".`,
+        detail: `Manufacturer aligns with "${official.manufacturer}".`,
       });
     } else {
-      const detail = `Manufacturer/holder on pack ("${packMaker}") differs from official holder ("${officialMaker}").`;
+      const detail = `Manufacturer on pack ("${extracted.manufacturer}") differs from official manufacturer ("${official.manufacturer}").`;
       checks.push({
         field: 'manufacturer_or_applicant',
-        label: 'Manufacturer / Holder',
-        extractedValue: packMaker,
-        officialValue: officialMaker,
+        label: 'Manufacturer',
+        extractedValue: extracted.manufacturer,
+        officialValue: official.manufacturer,
         status: 'mismatch',
         severity: 'critical',
         detail,
       });
       mismatchDetails.push(detail);
     }
-  } else if (officialMaker) {
+  } else if (official.manufacturer?.trim()) {
     checks.push({
       field: 'manufacturer_or_applicant',
-      label: 'Manufacturer / Holder',
-      extractedValue: packMaker,
-      officialValue: officialMaker,
+      label: 'Manufacturer',
+      extractedValue: undefined,
+      officialValue: official.manufacturer,
       status: 'missing',
       severity: 'info',
-      detail: `Official holder is "${officialMaker}" (not extracted from pack).`,
+      detail: `Official manufacturer is "${official.manufacturer}" (not supplied from pack).`,
+    });
+  }
+
+  // Applicant / Marketing Authorization Holder check (ONLY compared against applicant, never physical manufacturer)
+  if (extracted.applicant?.trim() && official.applicant?.trim()) {
+    if (identity.applicantMatches) {
+      checks.push({
+        field: 'manufacturer_or_applicant',
+        label: 'Applicant / Registration Holder',
+        extractedValue: extracted.applicant,
+        officialValue: official.applicant,
+        status: 'match',
+        severity: 'info',
+        detail: `Applicant/holder aligns with "${official.applicant}".`,
+      });
+    } else {
+      const detail = `Applicant/holder on pack ("${extracted.applicant}") differs from official holder ("${official.applicant}").`;
+      checks.push({
+        field: 'manufacturer_or_applicant',
+        label: 'Applicant / Registration Holder',
+        extractedValue: extracted.applicant,
+        officialValue: official.applicant,
+        status: 'mismatch',
+        severity: 'critical',
+        detail,
+      });
+      mismatchDetails.push(detail);
+    }
+  } else if (official.applicant?.trim()) {
+    checks.push({
+      field: 'manufacturer_or_applicant',
+      label: 'Applicant / Registration Holder',
+      extractedValue: extracted.applicant,
+      officialValue: official.applicant,
+      status: 'missing',
+      severity: 'info',
+      detail: extracted.manufacturer?.trim()
+        ? `Official applicant/holder is "${official.applicant}"; pack lists physical manufacturer "${extracted.manufacturer}" (source does not list physical manufacturing site).`
+        : `Official applicant/holder is "${official.applicant}" (not supplied from pack).`,
     });
   }
 
@@ -207,12 +243,10 @@ export function evaluatePackagingConsistency(
     }
   }
 
-  // 5. Strength Check
+  // 5. Strength Check (unit-aware structured component comparison)
   if (extracted.strength?.trim() && official.strength?.trim()) {
-    const pStr = normalizeStrengthToken(extracted.strength);
-    const oStr = normalizeStrengthToken(official.strength);
-    const matches = pStr === oStr || pStr.includes(oStr) || oStr.includes(pStr);
-    if (matches) {
+    const strengthCheck = compareMedicineStrengths(extracted.strength, official.strength);
+    if (strengthCheck.outcome === 'matched') {
       checks.push({
         field: 'strength',
         label: 'Strength',
@@ -222,7 +256,7 @@ export function evaluatePackagingConsistency(
         severity: 'info',
         detail: `Strength matches official record (${official.strength}).`,
       });
-    } else {
+    } else if (strengthCheck.outcome === 'mismatched') {
       const detail = `Strength on pack ("${extracted.strength}") differs from official record ("${official.strength}").`;
       checks.push({
         field: 'strength',
@@ -234,6 +268,16 @@ export function evaluatePackagingConsistency(
         detail,
       });
       mismatchDetails.push(detail);
+    } else if (strengthCheck.outcome === 'inconclusive') {
+      checks.push({
+        field: 'strength',
+        label: 'Strength',
+        extractedValue: extracted.strength,
+        officialValue: official.strength,
+        status: 'missing',
+        severity: 'warning',
+        detail: `Strength comparison inconclusive: could not reliably parse numeric value and unit between pack ("${extracted.strength}") and official record ("${official.strength}").`,
+      });
     }
   }
 

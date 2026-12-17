@@ -109,4 +109,72 @@ describe('OfficialCheckCard and NAFDAC result sheet', () => {
       exactNumberConfirmed: true,
     });
   });
+
+  it('aligns NAPAMS vs Greenbook fields separately without conflating Manufacturer and Applicant Name', async () => {
+    const onNapamsSubmit = vi.fn();
+    const { unmount } = render(
+      <OfficialCheckCard
+        registrationNumber="A1-7128"
+        category="food"
+        onSubmitOfficialCheck={onNapamsSubmit}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /I have the result/i }));
+    expect(screen.getByLabelText(/Manufacturer \(shown on NAPAMS\)/i)).not.toBeNull();
+    expect(screen.queryByLabelText(/Applicant Name/i)).toBeNull();
+    expect(screen.queryByLabelText(/ROA/i)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Product Name \(shown on NAPAMS\)/i), {
+      target: { value: "McVitie's Digestives" },
+    });
+    fireEvent.change(screen.getByLabelText(/Manufacturer \(shown on NAPAMS\)/i), {
+      target: { value: 'pladis Foods Nigeria Ltd' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Apply result/i }));
+    await waitFor(() => expect(onNapamsSubmit).toHaveBeenCalledTimes(1));
+    expect(onNapamsSubmit.mock.calls[0]?.[0]).toMatchObject({
+      outcome: 'found',
+      registerSearched: 'napams',
+      manufacturer: 'pladis Foods Nigeria Ltd',
+    });
+    expect(onNapamsSubmit.mock.calls[0]?.[0].applicant).toBeUndefined();
+
+    unmount();
+
+    // Medicine -> Greenbook fields (Applicant Name + Ongoing Renewal status, NO Manufacturer or Product Source)
+    const onGreenbookSubmit = vi.fn();
+    render(
+      <OfficialCheckCard
+        registrationNumber="B4-0953"
+        category="medicine"
+        onSubmitOfficialCheck={onGreenbookSubmit}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /I have the result/i }));
+    expect(screen.getByLabelText(/Applicant Name \(shown on Greenbook\)/i)).not.toBeNull();
+    expect(screen.queryByLabelText(/Manufacturer \(shown on NAPAMS\)/i)).toBeNull();
+    expect(screen.queryByLabelText(/Product Source/i)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Product Name \(shown on Greenbook\)/i), {
+      target: { value: 'Amatem 20/120 Softgel' },
+    });
+    fireEvent.change(screen.getByLabelText(/Applicant Name \(shown on Greenbook\)/i), {
+      target: { value: 'Elbe Pharma Nigeria Limited' },
+    });
+    fireEvent.change(screen.getByLabelText(/Status \(shown on Greenbook\)/i), {
+      target: { value: 'ongoing_renewal' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Apply result/i }));
+
+    await waitFor(() => expect(onGreenbookSubmit).toHaveBeenCalledTimes(1));
+    expect(onGreenbookSubmit.mock.calls[0]?.[0]).toMatchObject({
+      outcome: 'found',
+      registerSearched: 'greenbook',
+      applicant: 'Elbe Pharma Nigeria Limited',
+      status: 'ongoing_renewal',
+    });
+    expect(onGreenbookSubmit.mock.calls[0]?.[0].manufacturer).toBeUndefined();
+  });
 });

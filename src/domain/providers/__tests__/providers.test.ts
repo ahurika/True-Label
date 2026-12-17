@@ -192,7 +192,8 @@ describe('Verification Orchestrator (Multi-Provider Aggregator)', () => {
     });
 
     expect(evidence.registrationResult?.status).toBe('matched');
-    expect(evidence.alertResult?.status).toBe('no_alert');
+    expect(evidence.alertResult?.status).toBe('unavailable');
+    expect(evidence.alertResult?.errorMessage).toContain('older than 14 days');
     expect(evidence.traceabilityResult?.status).toBe('structure_valid');
   });
 

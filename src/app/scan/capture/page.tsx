@@ -58,7 +58,7 @@ export default function ScanCapturePage() {
         <div>
           <h1 className="tl-title-1">Point at the pack</h1>
           <p className="tl-body tl-text-muted tl-mt-1">
-            Capture the NAFDAC number, barcode, serial number, or product label. Verification runs automatically as soon as you snap or upload.
+            Text is read on this device. Review the key details, then check available records and safety alerts.
           </p>
         </div>
 

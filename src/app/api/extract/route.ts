@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ExtractionSchema, parsePackText } from '@/lib/ocr/pack-parser';
+import {
+  GEMINI_IMAGE_PROCESSING_APPROVED,
+  GEMINI_IMAGE_PROCESSING_BLOCK_MESSAGE,
+} from '@/lib/ocr/gemini-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,6 +58,19 @@ export async function POST(req: NextRequest) {
           status: 'blocked',
           error: 'AI_CREDENTIALS_MISSING',
           message: 'Live AI Vision extraction is blocked: GEMINI_API_KEY is not configured in server environment. Please enter pack details manually to inspect documentary records.',
+          canFallbackToManual: true,
+        },
+        { status: 503 }
+      );
+    }
+
+    if (!GEMINI_IMAGE_PROCESSING_APPROVED) {
+      return NextResponse.json(
+        {
+          success: false,
+          status: 'blocked',
+          error: 'GEMINI_PRIVACY_REVIEW_REQUIRED',
+          message: GEMINI_IMAGE_PROCESSING_BLOCK_MESSAGE,
           canFallbackToManual: true,
         },
         { status: 503 }

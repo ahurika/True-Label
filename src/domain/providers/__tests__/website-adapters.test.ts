@@ -581,10 +581,10 @@ describe('Offline Provider Verification & Orchestrator Architecture (16 Scenario
       { preferConsumerVerdicts: true, allowAutomatedScan: true }
     );
 
-    expect(out.verdict).toBe('registration_verified');
-    expect(out.structured.registrationStatus).toBe('REGISTERED');
+    // Without pack product name, TrueLabel surfaces the official record without treating missing identity as a positive match or mismatch
+    expect(out.verdict).toBe('could_not_verify');
     expect(out.structured.authenticityStatus).toBe('AUTHENTICITY_UNCONFIRMED');
-    expect(out.mandatoryCaveat).toBe(true);
+    expect(out.mandatoryCaveat).toBe(false);
     expect(out.evidence.registrationResult?.record?.productName).toBe('EMZOR PARACETAMOL');
     expect(out.explanation.toLowerCase()).not.toContain('original');
     expect(out.explanation.toLowerCase()).not.toContain('genuine');

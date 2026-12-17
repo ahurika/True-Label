@@ -46,18 +46,37 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
   const [copied, setCopied] = useState(false);
   const [copyFallbackVisible, setCopyFallbackVisible] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [showOptionalFields, setShowOptionalFields] = useState(false);
 
-  // Entry sheet form state
+  // Entry sheet form state — strictly separated by register (NAPAMS vs Greenbook)
   const [outcome, setOutcome] = useState<OfficialCheckOutcome>('found');
   const [registerSearched, setRegisterSearched] = useState<OfficialRegisterId>(
     registerInfo?.expectedRegister || (category === 'medicine' ? 'greenbook' : 'napams')
   );
   const [productName, setProductName] = useState('');
-  const [maker, setMaker] = useState('');
-  const [status, setStatus] = useState<OfficialRecordStatusInput>('active');
+  // NAPAMS-specific fields
+  const [manufacturer, setManufacturer] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
+  const [productSource, setProductSource] = useState('');
+  // Greenbook-specific fields
+  const [applicant, setApplicant] = useState('');
+  const [status, setStatus] = useState<OfficialRecordStatusInput>('active');
+  const [dosageForm, setDosageForm] = useState('');
+  const [roa, setRoa] = useState('');
+  const [strength, setStrength] = useState('');
+  // Shared optional fields with register-specific labels
+  const [productCategory, setProductCategory] = useState('');
+  const [dateApproved, setDateApproved] = useState('');
+  const [activeIngredient, setActiveIngredient] = useState('');
+
   const [exactNumberConfirmed, setExactNumberConfirmed] = useState(false);
   const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    setRegisterSearched(
+      registerInfo?.expectedRegister || (category === 'medicine' ? 'greenbook' : 'napams')
+    );
+  }, [category, registerInfo?.expectedRegister]);
 
   // Restore step progress across page reloads
   useEffect(() => {
@@ -83,7 +102,6 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
     }
   };
 
-  // Only verified official sources with a valid URL from src/data/officialSources.ts may render
   if (!registerInfo || !registerInfo.source.url || !regNoClean) {
     return null;
   }
@@ -106,7 +124,6 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
       }
       throw new Error('Clipboard API unavailable');
     } catch {
-      // Selectable text fallback so user can press and hold to copy
       if (selectableNumberRef.current && typeof window !== 'undefined') {
         const selection = window.getSelection();
         if (selection) {
@@ -130,13 +147,38 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
     e.preventDefault();
     setFormError('');
 
+    const isNapams = registerSearched === 'napams';
+
     const payload: OfficialCheckInput = {
       outcome,
       registerSearched,
       productName: outcome === 'found' ? productName.trim() : undefined,
-      maker: outcome === 'found' ? maker.trim() : undefined,
-      status: outcome === 'found' ? status : undefined,
-      expiresOn: outcome === 'found' && expiresOn.trim() ? expiresOn.trim() : undefined,
+      manufacturer:
+        outcome === 'found' && isNapams && manufacturer.trim()
+          ? manufacturer.trim()
+          : undefined,
+      applicant:
+        outcome === 'found' && !isNapams && applicant.trim()
+          ? applicant.trim()
+          : undefined,
+      productCategory:
+        outcome === 'found' && productCategory.trim() ? productCategory.trim() : undefined,
+      productSource:
+        outcome === 'found' && isNapams && productSource.trim()
+          ? productSource.trim()
+          : undefined,
+      dateApproved:
+        outcome === 'found' && dateApproved.trim() ? dateApproved.trim() : undefined,
+      expiresOn:
+        outcome === 'found' && isNapams && expiresOn.trim() ? expiresOn.trim() : undefined,
+      activeIngredient:
+        outcome === 'found' && activeIngredient.trim() ? activeIngredient.trim() : undefined,
+      dosageForm:
+        outcome === 'found' && !isNapams && dosageForm.trim() ? dosageForm.trim() : undefined,
+      roa: outcome === 'found' && !isNapams && roa.trim() ? roa.trim() : undefined,
+      strength:
+        outcome === 'found' && !isNapams && strength.trim() ? strength.trim() : undefined,
+      status: outcome === 'found' && !isNapams ? status : undefined,
       exactNumberConfirmed: outcome === 'not_found' ? exactNumberConfirmed : undefined,
       enteredAt: new Date().toISOString(),
     };
@@ -166,7 +208,6 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
           </p>
         </div>
 
-        {/* Selectable number box (never claims number is prefilled on NAFDAC's site) */}
         <div
           ref={selectableNumberRef}
           tabIndex={0}
@@ -266,7 +307,6 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
         </div>
       </div>
 
-      {/* Result entry dialog / bottom sheet */}
       {sheetOpen && (
         <div
           role="dialog"
@@ -371,34 +411,148 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
               </div>
             </fieldset>
 
-            {outcome === 'found' && (
+            {outcome === 'found' && registerSearched === 'napams' && (
               <div className="tl-stack-tight" style={{ gap: 'var(--space-2)' }}>
+                <div className="tl-caption tl-text-muted">
+                  NAFDAC No. checked: <strong>{regNoClean}</strong>
+                </div>
+
                 <FormField
-                  label="Product name shown by NAFDAC"
+                  label="Product Name (shown on NAPAMS)"
                   htmlFor="official-product-name"
                 >
                   <TextInput
                     id="official-product-name"
                     value={productName}
                     onChange={(e) => setProductName(e.target.value)}
-                    placeholder="Enter product name shown on NAFDAC"
+                    placeholder="Enter Product Name from NAPAMS"
                   />
                 </FormField>
 
                 <FormField
-                  label="Manufacturer or applicant shown by NAFDAC"
+                  label="Manufacturer (shown on NAPAMS)"
                   htmlFor="official-maker"
                 >
                   <TextInput
                     id="official-maker"
-                    value={maker}
-                    onChange={(e) => setMaker(e.target.value)}
-                    placeholder="Enter company or applicant name"
+                    value={manufacturer}
+                    onChange={(e) => setManufacturer(e.target.value)}
+                    placeholder="e.g. pladis Foods Nigeria Ltd"
                   />
                 </FormField>
 
                 <FormField
-                  label="Registration status shown (if any)"
+                  label="Expiry Date (registration expiry on NAPAMS, optional)"
+                  hint="5-year registration certificate expiry shown by NAPAMS (e.g. 2031-10-26)"
+                  htmlFor="official-expires-on"
+                >
+                  <TextInput
+                    id="official-expires-on"
+                    value={expiresOn}
+                    onChange={(e) => setExpiresOn(e.target.value)}
+                    placeholder="e.g. 2031-10-26"
+                  />
+                </FormField>
+
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalFields((v) => !v)}
+                  className="tl-btn tl-btn-ghost"
+                  style={{ minHeight: 'var(--size-target)', justifyContent: 'flex-start', padding: '0 var(--space-1)' }}
+                  aria-expanded={showOptionalFields}
+                >
+                  {showOptionalFields
+                    ? 'Hide additional NAPAMS fields'
+                    : 'Add optional NAPAMS fields (Date Approved, Category, Source, Active Ingredient)'}
+                </button>
+
+                {showOptionalFields && (
+                  <div className="tl-stack-tight" style={{ gap: 'var(--space-2)' }}>
+                    <FormField
+                      label="Date Approved (optional)"
+                      htmlFor="official-date-approved"
+                    >
+                      <TextInput
+                        id="official-date-approved"
+                        value={dateApproved}
+                        onChange={(e) => setDateApproved(e.target.value)}
+                        placeholder="e.g. 2026-10-27"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Product Category (optional)"
+                      htmlFor="official-product-category"
+                    >
+                      <TextInput
+                        id="official-product-category"
+                        value={productCategory}
+                        onChange={(e) => setProductCategory(e.target.value)}
+                        placeholder="e.g. Food"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Product Source (optional)"
+                      htmlFor="official-product-source"
+                    >
+                      <TextInput
+                        id="official-product-source"
+                        value={productSource}
+                        onChange={(e) => setProductSource(e.target.value)}
+                        placeholder="e.g. Nigerian Products"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Active Ingredient (optional)"
+                      htmlFor="official-active-ingredient"
+                    >
+                      <TextInput
+                        id="official-active-ingredient"
+                        value={activeIngredient}
+                        onChange={(e) => setActiveIngredient(e.target.value)}
+                        placeholder="Ingredients shown on NAPAMS"
+                      />
+                    </FormField>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {outcome === 'found' && registerSearched === 'greenbook' && (
+              <div className="tl-stack-tight" style={{ gap: 'var(--space-2)' }}>
+                <div className="tl-caption tl-text-muted">
+                  NRN checked: <strong>{regNoClean}</strong>
+                </div>
+
+                <FormField
+                  label="Product Name (shown on Greenbook)"
+                  htmlFor="official-product-name"
+                >
+                  <TextInput
+                    id="official-product-name"
+                    value={productName}
+                    onChange={(e) => setProductName(e.target.value)}
+                    placeholder="e.g. Amatem 20/120 Softgel"
+                  />
+                </FormField>
+
+                <FormField
+                  label="Applicant Name (shown on Greenbook)"
+                  hint="Nigerian registration holder listed by Greenbook (distinct from physical manufacturing site)"
+                  htmlFor="official-applicant"
+                >
+                  <TextInput
+                    id="official-applicant"
+                    value={applicant}
+                    onChange={(e) => setApplicant(e.target.value)}
+                    placeholder="e.g. Elbe Pharma Nigeria Limited"
+                  />
+                </FormField>
+
+                <FormField
+                  label="Status (shown on Greenbook)"
                   htmlFor="official-status"
                 >
                   <select
@@ -408,24 +562,101 @@ export const OfficialCheckCard: React.FC<OfficialCheckCardProps> = ({
                     className="tl-input"
                     style={{ width: '100%', minHeight: 'var(--size-target)', padding: '0 var(--space-1)' }}
                   >
-                    <option value="active">Active / registered</option>
+                    <option value="active">Active</option>
+                    <option value="ongoing_renewal">Ongoing Renewal</option>
                     <option value="expired">Expired</option>
-                    <option value="inactive">Inactive / cancelled</option>
+                    <option value="inactive">Inactive / withdrawn</option>
                     <option value="unknown">Not shown</option>
                   </select>
                 </FormField>
 
-                <FormField
-                  label="Registration expiry date shown (optional)"
-                  htmlFor="official-expires-on"
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalFields((v) => !v)}
+                  className="tl-btn tl-btn-ghost"
+                  style={{ minHeight: 'var(--size-target)', justifyContent: 'flex-start', padding: '0 var(--space-1)' }}
+                  aria-expanded={showOptionalFields}
                 >
-                  <TextInput
-                    id="official-expires-on"
-                    value={expiresOn}
-                    onChange={(e) => setExpiresOn(e.target.value)}
-                    placeholder="e.g. 31/12/2027"
-                  />
-                </FormField>
+                  {showOptionalFields
+                    ? 'Hide additional Greenbook fields'
+                    : 'Add optional Greenbook fields (Active Ingredient, Strength, Form, ROA, Approval Date)'}
+                </button>
+
+                {showOptionalFields && (
+                  <div className="tl-stack-tight" style={{ gap: 'var(--space-2)' }}>
+                    <FormField
+                      label="Active Ingredient (optional)"
+                      htmlFor="official-active-ingredient"
+                    >
+                      <TextInput
+                        id="official-active-ingredient"
+                        value={activeIngredient}
+                        onChange={(e) => setActiveIngredient(e.target.value)}
+                        placeholder="e.g. Artemether, Lumefantrine"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Strength (optional)"
+                      htmlFor="official-strength"
+                    >
+                      <TextInput
+                        id="official-strength"
+                        value={strength}
+                        onChange={(e) => setStrength(e.target.value)}
+                        placeholder="e.g. 20 mg, 120 mg"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Form (optional)"
+                      htmlFor="official-form"
+                    >
+                      <TextInput
+                        id="official-form"
+                        value={dosageForm}
+                        onChange={(e) => setDosageForm(e.target.value)}
+                        placeholder="e.g. Capsule"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="ROA — Route of administration (optional)"
+                      htmlFor="official-roa"
+                    >
+                      <TextInput
+                        id="official-roa"
+                        value={roa}
+                        onChange={(e) => setRoa(e.target.value)}
+                        placeholder="e.g. Oral"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Approval Date (optional)"
+                      htmlFor="official-date-approved"
+                    >
+                      <TextInput
+                        id="official-date-approved"
+                        value={dateApproved}
+                        onChange={(e) => setDateApproved(e.target.value)}
+                        placeholder="e.g. 2021-02-25"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Product Category (optional)"
+                      htmlFor="official-product-category"
+                    >
+                      <TextInput
+                        id="official-product-category"
+                        value={productCategory}
+                        onChange={(e) => setProductCategory(e.target.value)}
+                        placeholder="e.g. Drugs"
+                      />
+                    </FormField>
+                  </div>
+                )}
               </div>
             )}
 

@@ -119,6 +119,7 @@ export interface CacheReadResult<T> {
   hit: boolean;
   value?: T;
   expiresAt?: string;
+  persistent?: boolean;
 }
 
 export async function getCachedVerification<T>(key: string): Promise<CacheReadResult<T>> {
@@ -128,7 +129,7 @@ export async function getCachedVerification<T>(key: string): Promise<CacheReadRe
     try {
       const raw = await redis.get<{ value: T; expiresAt: string }>(key);
       if (raw && raw.value !== undefined) {
-        return { hit: true, value: raw.value, expiresAt: raw.expiresAt };
+        return { hit: true, value: raw.value, expiresAt: raw.expiresAt, persistent: true };
       }
     } catch {
       // Fall through cleanly to memory cache
@@ -147,6 +148,7 @@ export async function getCachedVerification<T>(key: string): Promise<CacheReadRe
       hit: true,
       value: JSON.parse(entry.value) as T,
       expiresAt: new Date(entry.expiresAt).toISOString(),
+      persistent: false,
     };
   } catch {
     memCache.delete(key);
@@ -158,8 +160,8 @@ export async function setCachedVerification<T>(
   key: string,
   value: T,
   ttlSeconds: number
-): Promise<void> {
-  if (ttlSeconds <= 0) return;
+): Promise<boolean> {
+  if (ttlSeconds <= 0) return false;
 
   const expiresAtIso = new Date(Date.now() + ttlSeconds * 1000).toISOString();
   const redis = getRedisClient();
@@ -167,6 +169,7 @@ export async function setCachedVerification<T>(
   if (redis) {
     try {
       await redis.set(key, { value, expiresAt: expiresAtIso }, { ex: ttlSeconds });
+      return true;
     } catch {
       // Fall through cleanly to memory cache
     }
@@ -182,6 +185,15 @@ export async function setCachedVerification<T>(
     value: JSON.stringify(value),
     expiresAt: Date.now() + ttlSeconds * 1000,
   });
+  return false;
+}
+
+export async function deleteCachedVerification(key: string): Promise<void> {
+  memCache.delete(key);
+  const redis = getRedisClient();
+  if (redis) {
+    await redis.del(key).catch(() => undefined);
+  }
 }
 
 /**

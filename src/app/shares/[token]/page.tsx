@@ -21,7 +21,7 @@ export default async function SharedResultPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const share = getShareRecordByToken(token);
+  const share = await getShareRecordByToken(token);
 
   if (!share || share.isExpired) {
     return (
@@ -128,6 +128,9 @@ export default async function SharedResultPage({
           <SpecRow term="Product name" value={confirmedPack.productName} />
           {confirmedPack.manufacturer && (
             <SpecRow term="Manufacturer" value={confirmedPack.manufacturer} />
+          )}
+          {confirmedPack.applicant && (
+            <SpecRow term="Applicant / holder" value={confirmedPack.applicant} />
           )}
           <SpecRow
             term="Category"

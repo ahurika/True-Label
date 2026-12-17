@@ -7,6 +7,7 @@ import { AppShell, Stack } from '@/components/layout';
 import { Button, Surface } from '@/components/ui';
 import { LoadingIndicator, StageProgress } from '@/components/feedback';
 import { getPackSession, setPackSession } from '@/lib/session/pack-store';
+import { createWorker } from 'tesseract.js';
 
 /**
  * Screen B12: Reading the pack & Automatic Verification Flow
@@ -36,23 +37,42 @@ export default function ReadingPackPage() {
       }
 
       try {
-        let imageBase64 = previewUrl;
-        if (previewUrl.includes(',')) {
-          imageBase64 = previewUrl.split(',')[1] || '';
-        }
-
-        // Stage 2: Packaging text extraction (no artificial waiting delays)
+        // Stage 2: Read packaging text on-device; only text leaves the browser.
         if (isMounted) {
           setCurrentStage(2);
-          setStageDescription('Reading printed NAFDAC numbers, barcodes, serials, and brand details...');
+          setStageDescription('Reading printed details on this device...');
+        }
+
+        const images = [previewUrl, ...(session.additionalImages || [])].filter(Boolean);
+        const worker = await createWorker('eng');
+        let recognizedText = '';
+        let confidenceTotal = 0;
+        try {
+          for (const image of images) {
+            const result = await worker.recognize(image);
+            recognizedText += `${result.data.text}\n`;
+            confidenceTotal += result.data.confidence;
+          }
+        } finally {
+          await worker.terminate();
+          setPackSession({ capturedPreviewUrl: null, additionalImages: [] });
+        }
+
+        if (!recognizedText.trim()) {
+          if (isMounted) {
+            setScanError(
+              'No readable packaging text was found. Retake the photo or type the printed details manually.'
+            );
+          }
+          return;
         }
 
         const scanResponse = await fetch('/api/scans', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            imageBase64,
-            additionalImages: session.additionalImages || [],
+            ocrText: recognizedText,
+            ocrConfidence: confidenceTotal / images.length / 100,
             consentGranted: true,
           }),
         });
@@ -121,76 +141,26 @@ export default function ReadingPackPage() {
           directions: ext.printedDirections || '',
           hasActiveScan: true,
           isManuallyEntered: false,
-          isNumberConfirmed: Boolean(regNo),
-          isIdentityConfirmed: true,
-          isStrengthConfirmed: Boolean(medicineStrength),
+          isNumberConfirmed: false,
+          isIdentityConfirmed: false,
+          isStrengthConfirmed: false,
           barcodeData,
           serialNumber,
           ocrConfidence: typeof ext.confidenceScore === 'number' ? ext.confidenceScore : undefined,
           verdictResult: null,
         });
 
-        // Automatically query verification engine
-        try {
-          const verifyResponse = await fetch('/api/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              scanId: scanData.scanId,
-              registrationNumber: regNo,
-              isNumberConfirmedByUser: Boolean(regNo),
-              brand,
-              productName,
-              manufacturer,
-              applicant,
-              activeIngredients,
-              dosageForm,
-              countryOfManufacture,
-              isIdentityConfirmedByUser: true,
-              category,
-              medicineStrength,
-              isStrengthConfirmedByUser: Boolean(medicineStrength),
-              batchNumber,
-              manufactureDate,
-              expiryDate,
-              serialNumber,
-              barcodeData,
-              packText: [brand, productName, manufacturer, applicant, ext.printedDirections, serialNumber]
-                .filter(Boolean)
-                .join(' '),
-              allowAutomatedScan: true,
-              preferConsumerVerdicts: true,
-              isNameSearch: !regNo && Boolean(productName || brand),
-            }),
-          });
-
-          const verifyData = await verifyResponse.json();
-          if (verifyResponse.ok && verifyData.success && verifyData.result) {
-            const traceParsed = verifyData.result?.evidence?.traceabilityResult?.parsedData;
-            setPackSession({
-              verdictResult: verifyData.result,
-              ...(traceParsed
-                ? {
-                    parsedGtin: traceParsed.gtin,
-                    parsedBatch: traceParsed.batchNumber,
-                    parsedExpiry: traceParsed.expiryDate,
-                    parsedSerial: traceParsed.serialNumber,
-                  }
-                : {}),
-            });
-          }
-        } catch (verifyErr) {
-          console.warn('[ReadingPackPage] Auto-verify error:', verifyErr);
-        }
-
-        // Direct navigation to Result Page
+        // Critical fields must be reviewed before the deterministic check runs.
         if (isMounted) {
-          router.replace('/result');
+          router.replace('/review');
         }
       } catch (err) {
         console.error('[ReadingPackPage] Extraction failure:', err);
+        setPackSession({ capturedPreviewUrl: null, additionalImages: [] });
         if (isMounted) {
-          router.replace('/review/enter');
+          setScanError(
+            'On-device text reading could not start. Retake the photo or enter the printed details manually.'
+          );
         }
       }
     }
@@ -253,12 +223,12 @@ export default function ReadingPackPage() {
                 },
                 {
                   id: 'stage-2',
-                  label: '2. Read printed details',
+                  label: '2. Read text on device',
                   state: currentStage === 2 ? 'current' : currentStage > 2 ? 'done' : 'pending',
                 },
                 {
                   id: 'stage-3',
-                  label: '3. Check official records',
+                  label: '3. Check available records',
                   state: currentStage === 3 ? 'current' : 'pending',
                 },
               ]}

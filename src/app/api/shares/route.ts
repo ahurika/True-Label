@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createShareRecord } from '@/lib/server/share-store';
 import { getScanRecord } from '@/lib/server/scan-store';
@@ -18,6 +18,7 @@ const ShareRequestSchema = z.object({
       brand: z.string(),
       productName: z.string(),
       manufacturer: z.string().optional(),
+      applicant: z.string().optional(),
       category: z.enum([
         'medicine',
         'food',
@@ -34,6 +35,7 @@ const ShareRequestSchema = z.object({
       dosageForm: z.string().optional(),
       batchNumber: z.string().optional(),
       expiryDate: z.string().optional(),
+      expiryFormatPreference: z.enum(['DDMMYY', 'YYMMDD', 'DDMMYYYY', 'YYYYMMDD']).optional(),
       isManuallyEntered: z.boolean().optional(),
       isNumberConfirmedByUser: z.boolean().default(true),
       isIdentityConfirmedByUser: z.boolean().default(true),
@@ -44,7 +46,7 @@ const ShareRequestSchema = z.object({
 });
 
 /**
- * POST /api/shares (PRD v4.0 §16.4 & §11)
+ * POST /api/shares
  * Creates a server-held read-only share record.
  * Whenever confirmedPack/officialCheck is supplied, the server recomputes
  * the deterministic verdict from inputs so client claims are never trusted blindly.
@@ -77,7 +79,7 @@ export async function POST(req: NextRequest) {
     let verdictData: CombinedVerdictResult | undefined;
 
     if (scanId && !packData) {
-      const scan = getScanRecord(scanId);
+      const scan = await getScanRecord(scanId);
       if (scan && scan.confirmedInput && scan.verdictResult) {
         packData = scan.confirmedInput;
         verdictData = scan.verdictResult;
@@ -93,12 +95,14 @@ export async function POST(req: NextRequest) {
           brand: packData.brand,
           productName: packData.productName,
           manufacturer: packData.manufacturer,
+          applicant: packData.applicant,
           isIdentityConfirmedByUser: packData.isIdentityConfirmedByUser,
           category: packData.category,
           medicineStrength: packData.medicineStrength,
           isStrengthConfirmedByUser: packData.isStrengthConfirmedByUser,
           batchNumber: packData.batchNumber,
           expiryDate: packData.expiryDate,
+          expiryFormatPreference: packData.expiryFormatPreference,
           isManuallyEntered: packData.isManuallyEntered,
           officialCheck: packData.officialCheck,
           persistAudit: false,
@@ -121,7 +125,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const share = createShareRecord(packData, verdictData);
+    const share = await createShareRecord(packData, verdictData);
 
     const origin = req.nextUrl.origin || 'http://localhost:3000';
     const shareUrl = `${origin}/shares/${share.token}`;

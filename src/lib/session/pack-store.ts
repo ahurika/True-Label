@@ -39,6 +39,10 @@ export interface PackSessionData {
 }
 
 const STORAGE_KEY = 'truelabel_active_pack';
+let transientImages: Pick<PackSessionData, 'capturedPreviewUrl' | 'additionalImages'> = {
+  capturedPreviewUrl: null,
+  additionalImages: [],
+};
 
 export const EMPTY_PACK_SESSION: PackSessionData = {
   capturedPreviewUrl: null,
@@ -86,10 +90,15 @@ export function getPackSession(): PackSessionData {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { ...EMPTY_PACK_SESSION };
+      return { ...EMPTY_PACK_SESSION, ...transientImages };
     }
     const parsed = JSON.parse(raw);
-    return { ...EMPTY_PACK_SESSION, ...parsed };
+    if (parsed.capturedPreviewUrl || parsed.additionalImages?.length) {
+      parsed.capturedPreviewUrl = null;
+      parsed.additionalImages = [];
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    return { ...EMPTY_PACK_SESSION, ...parsed, ...transientImages };
   } catch (e) {
     console.warn('[PackSession] Failed to read from sessionStorage:', e);
     return { ...EMPTY_PACK_SESSION };
@@ -112,7 +121,14 @@ export function setPackSession(partial: Partial<PackSessionData>): PackSessionDa
       hasActiveScan: true,
       lastUpdated: new Date().toISOString(),
     };
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    transientImages = {
+      capturedPreviewUrl: updated.capturedPreviewUrl,
+      additionalImages: updated.additionalImages,
+    };
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...updated, capturedPreviewUrl: null, additionalImages: [] })
+    );
     return updated;
   } catch (e) {
     console.warn('[PackSession] Failed to save to sessionStorage:', e);
@@ -124,6 +140,7 @@ export function setPackSession(partial: Partial<PackSessionData>): PackSessionDa
  * Resets active pack session back to initial defaults.
  */
 export function resetPackSession(): void {
+  transientImages = { capturedPreviewUrl: null, additionalImages: [] };
   if (typeof window !== 'undefined') {
     try {
       sessionStorage.removeItem(STORAGE_KEY);

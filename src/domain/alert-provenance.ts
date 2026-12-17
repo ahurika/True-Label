@@ -40,15 +40,24 @@ export const DISALLOWED_ALERT_REVIEWERS = new Set([
 ]);
 
 /**
- * Exact allowlist of approved statutory NAFDAC domains.
+ * Exact allowlist of approved statutory NAFDAC domains (shared with registry-provenance.ts).
  * Arbitrary subdomains (e.g. attacker.nafdac.gov.ng or untrusted endpoints) are strictly rejected.
  */
 export const EXACT_APPROVED_NAFDAC_DOMAINS = new Set([
   'nafdac.gov.ng',
   'www.nafdac.gov.ng',
   'greenbook.nafdac.gov.ng',
-  'napams.nafdac.gov.ng',
+  'registration.nafdac.gov.ng',
   'services.nafdac.gov.ng',
+]);
+
+/**
+ * Primary official NAFDAC publication hosts permitted for recall and safety alert notices.
+ * Application portals/subdomains (such as greenbook.* or registration.*) are NOT valid alert notice hosts.
+ */
+export const PRIMARY_APPROVED_NAFDAC_ALERT_DOMAINS = new Set([
+  'nafdac.gov.ng',
+  'www.nafdac.gov.ng',
 ]);
 
 /**
@@ -61,20 +70,181 @@ const GENERIC_PORTAL_PATHS = new Set([
   '/category/',
   '/category/public-alerts',
   '/category/public-alerts/',
+  '/category/recalls-and-alerts',
+  '/category/recalls-and-alerts/',
   '/public-alerts',
   '/public-alerts/',
+  '/recalls-and-alerts',
+  '/recalls-and-alerts/',
   '/alerts',
   '/alerts/',
   '/safety-alerts',
   '/safety-alerts/',
   '/news',
   '/news/',
+  '/press-releases',
+  '/press-releases/',
+  '/our-services',
+  '/about-nafdac',
+  '/contact-us',
+  '/feed',
+  '/wp-json',
+  '/wp-admin',
+  '/wp-login.php',
 ]);
 
 /**
- * Recognized official publication path prefixes on nafdac.gov.ng.
+ * Recognized single-level official notice directories on nafdac.gov.ng (/<directory>/<notice-slug>).
+ * Category/archive prefixes (/category/...) are deliberately excluded.
  */
-const APPROVED_NOTICE_PREFIXES = ['/safety-alerts/', '/public-alerts/', '/category/public-alerts/', '/alerts/'];
+const APPROVED_NOTICE_DIRECTORIES = new Set([
+  'safety-alerts',
+  'public-alerts',
+  'recalls-and-alerts',
+  'alerts',
+]);
+
+const DISALLOWED_GENERIC_LEAVES = new Set([
+  'index',
+  'home',
+  'default',
+  'alerts',
+  'all',
+  'public-alerts',
+  'recalls-and-alerts',
+  'safety-alerts',
+]);
+
+// Prefixed notice directory slugs (/<approved-dir>/<slug>): hyphenated multi-token lowercase alphanumeric slug, zero dots/extensions
+const PREFIXED_NOTICE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
+// Root or /YYYY/MM/ WordPress notice slugs: stricter >=3-token hyphenated slug paired with regulatory notice keywords
+const ROOT_WORDPRESS_NOTICE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+){2,}$/;
+const REGULATORY_NOTICE_KEYWORD_RE =
+  /(?:^|-)(?:public-alert|safety-alert|recall|recalls|alert|alerts|warning|falsified|substandard|counterfeit|contaminated|unregistered|withdrawal|withdrawn|prohibited|banned)(?:-|$)/;
+// Rejects backslashes, double slashes, dot-dot traversal, and ANY percent-encoded path character (including %25 double-encoding)
+const MALICIOUS_OR_ENCODED_PATH_RE = /(?:%|\\|\/\/|\.\.)/;
+
+function validateSingleAlertNoticeUrl(urlStr: string, label: string): string[] {
+  const urlReasons: string[] = [];
+  const rawUrlTrimmed = urlStr.trim();
+
+  if (!rawUrlTrimmed) {
+    urlReasons.push(`${label} cannot be blank`);
+    return urlReasons;
+  }
+
+  if (rawUrlTrimmed.includes('\\')) {
+    urlReasons.push(`${label} contains disallowed backslash characters`);
+  }
+
+  try {
+    const parsed = new URL(rawUrlTrimmed);
+
+    // Protocol check: Strict HTTPS required
+    if (parsed.protocol !== 'https:') {
+      urlReasons.push(
+        `${label} must use secure HTTPS; received protocol '${parsed.protocol}'`
+      );
+    }
+
+    // Rejection of deceptive URL elements: userinfo, non-default ports, trailing dot hostnames
+    if (parsed.username || parsed.password) {
+      urlReasons.push(`${label} contains unexpected user credentials or userinfo`);
+    }
+
+    if (parsed.port && parsed.port !== '443') {
+      urlReasons.push(
+        `${label} must use default HTTPS port 443; received port '${parsed.port}'`
+      );
+    }
+
+    if (parsed.hostname.endsWith('.')) {
+      urlReasons.push(`Deceptive trailing dot detected in ${label} hostname`);
+    }
+
+    // Hostname check: Primary official NAFDAC alert hosts only (nafdac.gov.ng, www.nafdac.gov.ng)
+    const cleanHost = parsed.hostname.toLowerCase();
+    if (!PRIMARY_APPROVED_NAFDAC_ALERT_DOMAINS.has(cleanHost)) {
+      urlReasons.push(
+        `Source domain '${cleanHost}' is not in the exact approved statutory NAFDAC domain allowlist for alert notices: [${Array.from(
+          PRIMARY_APPROVED_NAFDAC_ALERT_DOMAINS
+        ).join(', ')}]`
+      );
+    }
+
+    // Specific Published Notice Path Validation (inspects both raw pre-normalized path and parsed pathname)
+    const rawWithoutScheme = rawUrlTrimmed.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+    const rawAuthority = rawWithoutScheme.split(/[/?#]/)[0] || '';
+    const rawPathPart = rawWithoutScheme.slice(rawAuthority.length).split(/[?#]/)[0] || '';
+
+    if (
+      MALICIOUS_OR_ENCODED_PATH_RE.test(rawPathPart) ||
+      MALICIOUS_OR_ENCODED_PATH_RE.test(parsed.pathname)
+    ) {
+      urlReasons.push(
+        `${label} contains disallowed path traversal, percent-encoded characters, or malformed path pattern`
+      );
+    }
+
+    const cleanPath = parsed.pathname.replace(/\/+$/, '').toLowerCase();
+    if (
+      GENERIC_PORTAL_PATHS.has(cleanPath) ||
+      cleanPath === '' ||
+      cleanPath.startsWith('/category/') ||
+      cleanPath.startsWith('/tag/') ||
+      cleanPath.startsWith('/author/') ||
+      cleanPath.startsWith('/page/') ||
+      cleanPath.startsWith('/wp-admin/') ||
+      cleanPath.startsWith('/wp-json/') ||
+      cleanPath.startsWith('/wp-content/') ||
+      cleanPath.startsWith('/wp-includes/')
+    ) {
+      urlReasons.push(
+        `${label} points to a general portal homepage, archive, or category listing, not a specific official notice page`
+      );
+    } else {
+      const segments = cleanPath.split('/').filter(Boolean);
+      const leaf = segments[segments.length - 1] || '';
+
+      if (leaf.length < 10 || DISALLOWED_GENERIC_LEAVES.has(leaf) || !PREFIXED_NOTICE_SLUG_RE.test(leaf)) {
+        urlReasons.push(
+          `${label} leaf slug '${leaf}' does not identify a valid specific published notice document`
+        );
+      }
+
+      // 1) Approved prefixed notice path: strictly /<approved-directory>/<valid-notice-slug> (no arbitrary nested subpaths)
+      const isValidPrefixedNotice =
+        segments.length === 2 &&
+        APPROVED_NOTICE_DIRECTORIES.has(segments[0] || '') &&
+        leaf.length >= 10 &&
+        PREFIXED_NOTICE_SLUG_RE.test(leaf) &&
+        !DISALLOWED_GENERIC_LEAVES.has(leaf);
+
+      // 2) Legitimate WordPress notice published at root (/<notice-slug>/) or date path (/YYYY/MM/<notice-slug>/)
+      const isRootOrDateWordPressPost =
+        segments.length === 1 ||
+        (segments.length === 3 &&
+          /^20\d{2}$/.test(segments[0] || '') &&
+          /^(?:0[1-9]|1[0-2])$/.test(segments[1] || ''));
+      const isValidRootWordPressNotice =
+        isRootOrDateWordPressPost &&
+        leaf.length >= 12 &&
+        ROOT_WORDPRESS_NOTICE_SLUG_RE.test(leaf) &&
+        REGULATORY_NOTICE_KEYWORD_RE.test(leaf) &&
+        !DISALLOWED_GENERIC_LEAVES.has(leaf);
+
+      if (!isValidPrefixedNotice && !isValidRootWordPressNotice) {
+        urlReasons.push(
+          `${label} path '${parsed.pathname}' does not reside under an approved statutory public notice directory or verified recall notice slug`
+        );
+      }
+    }
+  } catch {
+    urlReasons.push(`${label} '${urlStr}' is malformed and cannot be parsed as a valid URL`);
+  }
+
+  return urlReasons;
+}
 
 export interface AlertProvenanceInput {
   alertNumber?: string;
@@ -125,62 +295,22 @@ export function validateAlertProvenance(input: AlertProvenanceInput): AlertProve
   }
 
   // 4. Source URL & Domain Authorization Gate
-  const urlStr = input.officialSourceUrl || input.sourceUrl;
-  if (!urlStr || typeof urlStr !== 'string' || !urlStr.trim()) {
+  // Validate BOTH officialSourceUrl and sourceUrl whenever supplied; a valid officialSourceUrl
+  // must NEVER excuse an untrusted or malformed secondary sourceUrl.
+  const hasOfficialUrl = typeof input.officialSourceUrl === 'string' && input.officialSourceUrl.length > 0;
+  const hasSecondaryUrl = typeof input.sourceUrl === 'string' && input.sourceUrl.length > 0;
+
+  if (!hasOfficialUrl && !hasSecondaryUrl) {
     reasons.push('Alert is missing an official source URL');
   } else {
-    try {
-      const parsed = new URL(urlStr.trim());
-
-      // Protocol check: Strict HTTPS required
-      if (parsed.protocol !== 'https:') {
-        reasons.push(`Official source URL must use secure HTTPS; received protocol '${parsed.protocol}'`);
-      }
-
-      // Rejection of deceptive URL elements: userinfo, non-default ports, trailing dot hostnames
-      if (parsed.username || parsed.password) {
-        reasons.push('Source URL contains unexpected user credentials or userinfo');
-      }
-
-      if (parsed.port && parsed.port !== '443') {
-        reasons.push(`Official statutory portal must use default HTTPS port 443; received port '${parsed.port}'`);
-      }
-
-      if (parsed.hostname.endsWith('.')) {
-        reasons.push('Deceptive trailing dot detected in hostname');
-      }
-
-      // Hostname check: Exact allowlist matching only. Arbitrary subdomains are strictly rejected.
-      const cleanHost = parsed.hostname.toLowerCase();
-      if (!EXACT_APPROVED_NAFDAC_DOMAINS.has(cleanHost)) {
-        reasons.push(
-          `Source domain '${cleanHost}' is not in the exact approved statutory NAFDAC domain allowlist: [${Array.from(
-            EXACT_APPROVED_NAFDAC_DOMAINS
-          ).join(', ')}]`
-        );
-      }
-
-      // 5. Specific Published Notice Path Validation
-      const cleanPath = parsed.pathname.replace(/\/+$/, '').toLowerCase();
-      if (GENERIC_PORTAL_PATHS.has(cleanPath) || cleanPath === '') {
-        reasons.push('Source URL points to a general portal homepage or category listing, not a specific official notice page');
-      } else {
-        const segments = cleanPath.split('/').filter(Boolean);
-        const hasApprovedPrefix = APPROVED_NOTICE_PREFIXES.some((prefix) => parsed.pathname.toLowerCase().startsWith(prefix));
-
-        if (!hasApprovedPrefix) {
-          reasons.push(
-            `Source URL path '${parsed.pathname}' does not reside under an approved statutory public notice directory`
-          );
-        }
-
-        const leaf = segments[segments.length - 1] || '';
-        if (leaf.length < 5 || ['index', 'home', 'default', 'alerts', 'all', 'public-alerts'].includes(leaf)) {
-          reasons.push('Source URL leaf slug does not identify a specific published notice document');
-        }
-      }
-    } catch {
-      reasons.push(`Source URL '${urlStr}' is malformed and cannot be parsed as a valid URL`);
+    if (hasOfficialUrl) {
+      reasons.push(...validateSingleAlertNoticeUrl(input.officialSourceUrl!, 'Official source URL'));
+    }
+    if (
+      hasSecondaryUrl &&
+      (!hasOfficialUrl || input.sourceUrl!.trim() !== input.officialSourceUrl!.trim())
+    ) {
+      reasons.push(...validateSingleAlertNoticeUrl(input.sourceUrl!, 'Secondary source URL'));
     }
   }
 

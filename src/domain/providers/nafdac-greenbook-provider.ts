@@ -61,6 +61,13 @@ const GreenBookRowSchema = z.object({
     })
     .nullable()
     .optional(),
+  manufacturer: z
+    .object({
+      id: z.union([z.number(), z.string()]).optional(),
+      name: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   product_category: z
     .object({
       name: z.string().nullable().optional(),
@@ -70,6 +77,7 @@ const GreenBookRowSchema = z.object({
   ingredient_name: z.string().nullable().optional(),
   form_name: z.string().nullable().optional(),
   applicant_name: z.string().nullable().optional(),
+  manufacturer_name: z.string().nullable().optional(),
   category_name: z.string().nullable().optional(),
 });
 
@@ -141,7 +149,12 @@ export class NafdacGreenbookProvider implements IProductRegistrationProvider {
     return Boolean(f && (f.mock || f.isSinonProxy));
   }
 
-  private mapRowToRecord(
+  /**
+   * Maps a validated Green Book row into a VerifiedProductRecord.
+   * Strictly separates Applicant Name (Marketing Authorization Holder) from physical Manufacturer,
+   * and preserves "Ongoing Renewal" as 'ongoing_renewal' (never silently converted to 'active' or 'expired').
+   */
+  public mapRowToRecord(
     row: z.infer<typeof GreenBookRowSchema>,
     checkedAt: string,
     fallbackRegNo: string,
@@ -150,31 +163,60 @@ export class NafdacGreenbookProvider implements IProductRegistrationProvider {
     const nrn = (row.NAFDAC || fallbackRegNo || '').trim();
     const productName = cleanGreenBookText(row.product_name);
     const applicantName = cleanGreenBookText(row.applicant?.name || row.applicant_name);
+    const explicitManufacturerName = cleanGreenBookText(
+      row.manufacturer?.name || row.manufacturer_name
+    );
     const ingredientName = cleanGreenBookText(row.ingredient?.ingredient_name || row.ingredient_name);
     const dosageForm = cleanGreenBookText(row.form?.name || row.form_name);
+    const roa = cleanGreenBookText(row.route?.name);
     const strength = cleanGreenBookText(row.strength);
-    const statusText = (row.status || '').toLowerCase();
+    const statusText = (row.status || '').trim().toLowerCase();
     const expiryIso = row.expiry_date || undefined;
 
-    const isOngoingRenewal = statusText.includes('ongoing renewal');
-    const dateExpired = expiryIso ? new Date(expiryIso) < new Date() && !isOngoingRenewal : false;
+    const isOngoingRenewal =
+      statusText.includes('ongoing renewal') || statusText === 'ongoing_renewal';
     const isExplicitlyInactive =
       statusText.includes('expired') ||
       statusText.includes('cancelled') ||
       statusText.includes('revoked') ||
       statusText.includes('suspended') ||
+      statusText.includes('withdrawn') ||
       statusText.includes('inactive');
+    const dateExpired =
+      expiryIso && !isOngoingRenewal ? new Date(expiryIso) < new Date() : false;
 
     const isExpired = isExplicitlyInactive || dateExpired;
-    const regStatus =
-      isExpired ? ('inactive' as const) : statusText ? ('active' as const) : ('unknown' as const);
+    const regStatus = isExpired
+      ? ('inactive' as const)
+      : isOngoingRenewal
+        ? ('ongoing_renewal' as const)
+        : statusText === 'active' || statusText === 'registered' || statusText === 'approved'
+          ? ('active' as const)
+          : ('unknown' as const);
+
+    const fieldProvenance: Record<string, string> = {
+      portal: 'NAFDAC Green Book (https://greenbook.nafdac.gov.ng/)',
+      registrationNumber: nrn || fallbackRegNo,
+      productName: productName || 'Official Green Book entry',
+      nrn,
+      approvalDate: row.approval_date || '',
+      expiryDate: row.expiry_date || '',
+      portalStatus: row.status || '',
+      roa,
+      retrievedAt: checkedAt,
+    };
+    if (applicantName) {
+      fieldProvenance.applicant = applicantName;
+    }
+    if (explicitManufacturerName) {
+      fieldProvenance.manufacturer = explicitManufacturerName;
+    }
 
     return {
       registrationNumber: nrn,
       productName,
-      brand: productName.split(' ')[0] || undefined,
       applicant: applicantName || undefined,
-      manufacturer: applicantName || undefined,
+      manufacturer: explicitManufacturerName || undefined,
       category: mapGreenBookCategory(row.product_category?.name || row.category_name, fallbackCategory),
       status: regStatus,
       registeredUntil: expiryIso,
@@ -192,17 +234,7 @@ export class NafdacGreenbookProvider implements IProductRegistrationProvider {
       verifiedBy: 'nafdac-greenbook-live-portal',
       evidenceClassification: 'independently_verified_official',
       isOfficialSource: true,
-      fieldProvenance: {
-        portal: 'NAFDAC Green Book (https://greenbook.nafdac.gov.ng/)',
-        registrationNumber: nrn || fallbackRegNo,
-        productName: productName || 'Official Green Book entry',
-        manufacturer: applicantName || 'Registered Applicant (NAFDAC Green Book)',
-        nrn,
-        approvalDate: row.approval_date || '',
-        expiryDate: row.expiry_date || '',
-        portalStatus: row.status || '',
-        retrievedAt: checkedAt,
-      },
+      fieldProvenance,
     };
   }
 

@@ -33,6 +33,36 @@ export const ExtractionSchema = z.object({
 
 export type ExtractedPackData = z.infer<typeof ExtractionSchema>;
 
+export function classifyProductCategory(text: string): ExtractedPackData['category'] {
+  const normalized = text.toLowerCase();
+
+  if (
+    /\b(medicine|medicinal|pharmaceutical|tablet|capsule|dosage|dose|injection|suppository|paracetamol|acetaminophen|amoxicillin|ibuprofen|antibiotic)\b/.test(
+      normalized
+    )
+  ) {
+    return 'medicine';
+  }
+  if (/\b(bottled water|drinking water|table water|mineral water|spring water)\b/.test(normalized)) {
+    return 'water';
+  }
+  if (
+    /\b(beverage|drink|juice|soda|soft drink|energy drink|malt|cola|carbonated|tea|coffee)\b/.test(
+      normalized
+    )
+  ) {
+    return 'beverage';
+  }
+  if (
+    /\b(food|semovita|flour|cereal|rice|pasta|noodles|biscuit|cookie|snack|milk|tomato paste|cooking oil|seasoning|sauce|sugar|salt|garri|beans|chocolate)\b/.test(
+      normalized
+    )
+  ) {
+    return 'food';
+  }
+  return 'other';
+}
+
 /**
  * Heuristic/Regex extractor that analyzes OCR text to extract structured pack fields
  */
@@ -50,7 +80,20 @@ export function parsePackText(ocrText: string): ExtractedPackData {
       if (parsedObj && typeof parsedObj === 'object') {
         const validated = ExtractionSchema.safeParse(parsedObj);
         if (validated.success) {
-          return validated.data;
+          const fields = validated.data;
+          return {
+            ...fields,
+            category: classifyProductCategory(
+              [
+                fields.brandName,
+                fields.productName,
+                fields.manufacturer,
+                fields.activeIngredients,
+                fields.dosageForm,
+                fields.printedDirections,
+              ].join(' ')
+            ),
+          };
         }
       }
     }
@@ -69,7 +112,7 @@ export function parsePackText(ocrText: string): ExtractedPackData {
   let expiry = '';
   let activeIng = '';
   let strength = '';
-  let category: ExtractedPackData['category'] = 'food';
+  let category: ExtractedPackData['category'] = 'other';
 
   // 1. Look for NAFDAC Reg No pattern (e.g. 01-0812, A0-1234, 04-1234, NAFDAC REG NO: 04-1234)
   const regPattern = /(?:NAFDAC\s*(?:REG(?:ISTRATION)?\.?\s*(?:NO\.?|NUM(?:BER)?\.?)?)?[:\s-]*)?([A-Za-z0-9]{2}\s*[-–]\s*[A-Za-z0-9]{4,5})/i;
@@ -138,6 +181,8 @@ export function parsePackText(ocrText: string): ExtractedPackData {
   if (!maker && lines.length > 2 && lines[2]) {
     maker = lines[2];
   }
+
+  category = classifyProductCategory(clean);
 
   return {
     registrationNumber: regNo,

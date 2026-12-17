@@ -194,6 +194,10 @@ export class NafdacSafetyAlertProvider implements ISafetyAlertProvider {
 
       const totalAlertsIndexed = CURATED_PUBLIC_ALERTS.length;
       const indexFreshnessDate = '2026-11-23T00:00:00Z';
+      const freshnessTimestamp = Date.parse(indexFreshnessDate);
+      const indexIsFresh =
+        Number.isFinite(freshnessTimestamp) &&
+        Date.now() - freshnessTimestamp <= 14 * 24 * 60 * 60 * 1000;
 
       if (match) {
         const verifiedNotice: VerifiedAlertNotice = {
@@ -267,11 +271,14 @@ export class NafdacSafetyAlertProvider implements ISafetyAlertProvider {
       return {
         providerId: this.id,
         providerName: this.name,
-        status: 'no_alert',
+        status: indexIsFresh ? 'no_alert' : 'unavailable',
         totalAlertsIndexed,
         indexFreshnessDate,
         checkedAt,
         latencyMs: Date.now() - startTime,
+        ...(!indexIsFresh && {
+          errorMessage: 'The curated safety alert index is older than 14 days; current alerts could not be confirmed.',
+        }),
       };
     } catch (err: unknown) {
       return {

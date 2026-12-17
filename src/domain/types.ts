@@ -45,7 +45,7 @@ export type SourceCoverage = 'complete' | 'partial' | 'none';
 
 export type RecordCompleteness = 'complete' | 'incomplete';
 
-export type RegistryStatus = 'active' | 'inactive' | 'unknown';
+export type RegistryStatus = 'active' | 'ongoing_renewal' | 'inactive' | 'unknown';
 
 export type FlagCode =
   | 'LOOKALIKE_NAME'
@@ -194,6 +194,7 @@ export interface ConfirmedPackInput {
   brand: string;
   productName: string;
   manufacturer?: string;
+  applicant?: string;
   isIdentityConfirmedByUser: boolean;
   category: ProductCategory;
   medicineStrength?: string;
@@ -264,6 +265,7 @@ export interface RegistryRecordEvidence {
   productName: string;
   brand?: string;
   manufacturer?: string;
+  applicant?: string;
   category: ProductCategory;
   status: RegistryStatus;
   sourceCoverage: SourceCoverage;

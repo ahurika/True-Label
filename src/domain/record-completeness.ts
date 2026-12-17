@@ -25,6 +25,7 @@ export function evaluateRecordCompleteness(record: {
   productName?: string;
   brand?: string;
   manufacturer?: string;
+  applicant?: string;
   category?: ProductCategory;
 }): CompletenessCheckResult {
   const missing: string[] = [];
@@ -39,8 +40,8 @@ export function evaluateRecordCompleteness(record: {
     missing.push('category');
   }
 
-  // A record missing brand and manufacturer is considered incomplete for high-evidence matching
-  if (!record.brand && !record.manufacturer) {
+  // A record must identify at least one accountable entity (brand, physical manufacturer, or NAFDAC applicant/holder)
+  if (!record.brand && !record.manufacturer && !record.applicant) {
     missing.push('brand_or_manufacturer');
   }
 

@@ -21,6 +21,7 @@ export default function ReviewPage() {
   const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const [strengthConfirmed, setStrengthConfirmed] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
     const session = getPackSession();
@@ -49,44 +50,60 @@ export default function ReviewPage() {
     setPackSession({ isStrengthConfirmed: confirmed });
   };
 
-  const isReadyToVerify =
-    pack?.category === 'medicine'
-      ? numberConfirmed && strengthConfirmed
-      : numberConfirmed && identityConfirmed;
+  const isReadyToVerify = Boolean(
+    pack &&
+      (!pack.registrationNumber || numberConfirmed) &&
+      identityConfirmed &&
+      (pack.category !== 'medicine' || strengthConfirmed)
+  );
 
   const handleVerify = async () => {
     if (!pack) return;
+    setErrorMessage('');
     setIsVerifying(true);
     try {
       const response = await fetch('/api/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          registrationNumber: pack.registrationNumber,
-          isNumberConfirmedByUser: numberConfirmed,
+          scanId: pack.scanId,
+          registrationNumber: pack.registrationNumber || '',
+          isNumberConfirmedByUser: Boolean(pack.registrationNumber && numberConfirmed),
           brand: pack.brand,
           productName: pack.productName,
           manufacturer: pack.manufacturer,
-          isIdentityConfirmedByUser: pack.category === 'medicine' ? true : identityConfirmed,
+          applicant: pack.applicant,
+          activeIngredients: pack.activeIngredients,
+          dosageForm: pack.dosageForm,
+          countryOfManufacture: pack.countryOfManufacture,
+          isIdentityConfirmedByUser: identityConfirmed,
           category: pack.category,
           medicineStrength: pack.medicineStrength,
           isStrengthConfirmedByUser: pack.category === 'medicine' ? strengthConfirmed : undefined,
           batchNumber: pack.batchNumber,
+          manufactureDate: pack.manufactureDate,
           expiryDate: pack.expiryDate,
+          serialNumber: pack.serialNumber,
+          barcodeData: pack.barcodeData,
+          isManuallyEntered: pack.isManuallyEntered,
+          isNameSearch: !pack.registrationNumber,
+          allowAutomatedScan: true,
+          preferConsumerVerdicts: true,
         }),
       });
 
       const data = await response.json();
-      if (data.success && data.result) {
-        setPackSession({
-          verdictResult: data.result,
-        });
+      if (!response.ok || !data.success || !data.result) {
+        setErrorMessage(data.error || data.message || 'The check could not be completed. Please retry.');
+        return;
       }
+      setPackSession({ verdictResult: data.result });
+      router.push('/result');
     } catch (err: unknown) {
       console.warn('[ReviewPage] Evaluation error:', err);
+      setErrorMessage('Could not reach the verification service. Check your connection and retry.');
     } finally {
       setIsVerifying(false);
-      router.push('/result');
     }
   };
 
@@ -151,21 +168,29 @@ export default function ReviewPage() {
           </p>
         </div>
 
+        {errorMessage && <p className="tl-alert" role="alert">{errorMessage}</p>}
+
         {/* Step A: Registration Number Plate with confirmation */}
         <Surface>
           <div className="tl-label-bold tl-mb-1">Registration number</div>
           <NumberPlate value={pack.registrationNumber || 'NOT DETECTED'} />
-          <div className="tl-mt-2 tl-cluster" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <StatusLabel status={numberConfirmed ? 'confirmed' : 'pending'}>
-              {numberConfirmed ? 'Number confirmed' : 'Number not confirmed'}
-            </StatusLabel>
-            <ConfirmButton
-              confirmed={numberConfirmed}
-              onConfirmChange={handleNumberConfirmChange}
-              unconfirmedLabel="Confirm number"
-              confirmedLabel="Confirmed"
-            />
-          </div>
+          {pack.registrationNumber ? (
+            <div className="tl-mt-2 tl-cluster" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <StatusLabel status={numberConfirmed ? 'confirmed' : 'pending'}>
+                {numberConfirmed ? 'Number confirmed' : 'Number not confirmed'}
+              </StatusLabel>
+              <ConfirmButton
+                confirmed={numberConfirmed}
+                onConfirmChange={handleNumberConfirmChange}
+                unconfirmedLabel="Confirm number"
+                confirmedLabel="Confirmed"
+              />
+            </div>
+          ) : (
+            <p className="tl-caption tl-text-muted tl-mt-1">
+              No registration number was read. The check can still compare product details, but cannot confirm registration.
+            </p>
+          )}
         </Surface>
 
         {/* Step B: Printed Identity Details */}
@@ -181,7 +206,7 @@ export default function ReviewPage() {
         </Surface>
 
         {/* Step C: Category-Specific Confirmation */}
-        {pack.category === 'medicine' ? (
+        {pack.category === 'medicine' && (
           <>
             <Surface>
               <div className="tl-label-bold">Verbatim Printed Directions</div>
@@ -213,25 +238,25 @@ export default function ReviewPage() {
               </div>
             </Surface>
           </>
-        ) : (
-          <Surface>
-            <div className="tl-label-bold">Confirm identity details</div>
-            <p className="tl-caption tl-text-muted tl-mt-1">
-              Read brand, product name, and manufacturer against physical packaging.
-            </p>
-            <div className="tl-mt-2 tl-cluster" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <StatusLabel status={identityConfirmed ? 'confirmed' : 'pending'}>
-                {identityConfirmed ? 'Identity confirmed' : 'Identity not confirmed'}
-              </StatusLabel>
-              <ConfirmButton
-                confirmed={identityConfirmed}
-                onConfirmChange={handleIdentityConfirmChange}
-                unconfirmedLabel="Confirm brand, product and maker"
-                confirmedLabel="Identity fields confirmed"
-              />
-            </div>
-          </Surface>
         )}
+
+        <Surface>
+          <div className="tl-label-bold">Confirm identity details</div>
+          <p className="tl-caption tl-text-muted tl-mt-1">
+            Read brand, product name, and manufacturer against physical packaging.
+          </p>
+          <div className="tl-mt-2 tl-cluster" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <StatusLabel status={identityConfirmed ? 'confirmed' : 'pending'}>
+              {identityConfirmed ? 'Identity confirmed' : 'Identity not confirmed'}
+            </StatusLabel>
+            <ConfirmButton
+              confirmed={identityConfirmed}
+              onConfirmChange={handleIdentityConfirmChange}
+              unconfirmedLabel="Confirm brand, product and maker"
+              confirmedLabel="Identity fields confirmed"
+            />
+          </div>
+        </Surface>
 
         {/* Primary and Secondary Actions */}
         <Stack gap="tight" className="tl-mt-2">
